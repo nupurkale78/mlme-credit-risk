@@ -1,9 +1,15 @@
 """Strict, versioned API contracts; no silent string-to-number coercion."""
+from math import inf, nextafter
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, create_model, model_validator
 
 from src.config import CATEGORICAL, FEATURES
+
+# Training considers a cutoff just above the largest observed score to flag
+# nobody. When that score is one, this exact finite sentinel preserves >=
+# comparison semantics. The cutoff is a decision policy, not a probability.
+MAX_DECISION_THRESHOLD = nextafter(1.0, inf)
 
 
 class FeatureBase(BaseModel):
@@ -15,9 +21,12 @@ class FeatureBase(BaseModel):
         if isinstance(values, dict):
             if sum(value is None for value in values.values()) > 3:
                 raise ValueError("At most three features may be explicitly null")
-            for name, value in values.items():
+            for value in values.values():
                 if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
-                    raise ValueError(f"{name} must be a JSON number or null")
+                    # Keys are untrusted too: an escaped lone surrogate in an
+                    # unknown key can make Pydantic's error construction fail
+                    # if interpolated into this message.
+                    raise ValueError("Feature values must be JSON numbers or null")
         return values
 
 
@@ -48,6 +57,6 @@ class PredictResponse(BaseModel):
     record_id: str
     risk_score: Annotated[float, Field(ge=0, le=1)]
     flag_for_review: bool
-    threshold: Annotated[float, Field(ge=0, le=1)]
+    threshold: Annotated[float, Field(ge=0, le=MAX_DECISION_THRESHOLD)]
     model_version: str
     warnings: list[str]

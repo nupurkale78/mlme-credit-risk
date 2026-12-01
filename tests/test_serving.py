@@ -31,6 +31,11 @@ class InvalidScorePipeline(StubPipeline):
         return np.tile([float("nan"), 0.3], (len(frame), 1))
 
 
+class CertainRiskPipeline(StubPipeline):
+    def predict_proba(self, frame):
+        return np.tile([0.0, 1.0], (len(frame), 1))
+
+
 @pytest.fixture
 def payload():
     return {"record_id": "test-001", "features": {
@@ -68,7 +73,12 @@ def test_valid_response_and_health(artifact, payload):
 def test_invalid_values_rejected(artifact, payload, field, value):
     payload["features"][field] = value
     with TestClient(create_app(artifact)) as client:
-        assert client.post("/predict", json=payload).status_code == 422
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 422
+        assert all("input" not in detail and "ctx" not in detail
+                   for detail in response.json()["detail"])
+        if isinstance(value, str):
+            assert value not in response.text
 
 
 def test_unknown_and_absent_fields_rejected(artifact, payload):
@@ -83,6 +93,24 @@ def test_unknown_and_absent_fields_rejected(artifact, payload):
 def test_malformed_json_rejected(artifact):
     with TestClient(create_app(artifact)) as client:
         assert client.post("/predict", content="{not-json", headers={"Content-Type": "application/json"}).status_code == 422
+
+
+@pytest.mark.parametrize("invalid_value", ["sensitive-value", True, [], {}, 0, None])
+def test_invalid_unicode_feature_key_returns_safe_validation_error(artifact, payload, invalid_value):
+    import json
+    # JSON permits this escape at the syntax level. Interpolating the decoded
+    # lone surrogate into a custom validation message used to raise inside
+    # Pydantic itself, turning invalid input into an unhandled 500.
+    payload["features"]["\ud800"] = invalid_value
+    with TestClient(create_app(artifact)) as client:
+        response = client.post("/predict", content=json.dumps(payload),
+                               headers={"Content-Type": "application/json"})
+        assert response.status_code == 422
+        assert response.headers["X-Request-ID"]
+        assert "sensitive-value" not in response.text
+        assert "risk_score" not in response.json()
+        assert all("input" not in detail and "ctx" not in detail
+                   for detail in response.json()["detail"])
 
 
 def test_nonfinite_rejected_by_contract(payload):
@@ -167,6 +195,38 @@ def test_incompatible_feature_schema_is_not_ready(artifact):
     joblib.dump(bundle, artifact)
     with TestClient(create_app(artifact)) as client:
         assert client.get("/ready").status_code == 503
+
+
+def test_no_review_threshold_from_training_can_be_served(artifact, payload):
+    from src.evaluate import choose_threshold
+    # With these validation outcomes, flagging nobody costs less even though
+    # every score is exactly one. A cutoff of one would change the decision.
+    threshold = choose_threshold([0, 0, 1], [1.0, 1.0, 1.0], fn_cost=1)
+    assert threshold == np.nextafter(1.0, np.inf)
+    bundle = joblib.load(artifact)
+    bundle.update(pipeline=CertainRiskPipeline(), threshold=threshold)
+    joblib.dump(bundle, artifact)
+    with TestClient(create_app(artifact)) as client:
+        assert client.get("/ready").status_code == 200
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        result = response.json()
+        assert result["risk_score"] == 1.0
+        assert result["threshold"] == threshold
+        assert result["flag_for_review"] is False
+
+
+def test_threshold_above_training_sentinel_is_not_ready(artifact):
+    from serving.schemas import PredictResponse
+    threshold = np.nextafter(np.nextafter(1.0, np.inf), np.inf)
+    bundle = joblib.load(artifact)
+    bundle["threshold"] = threshold
+    joblib.dump(bundle, artifact)
+    with TestClient(create_app(artifact)) as client:
+        assert client.get("/ready").status_code == 503
+    with pytest.raises(ValueError):
+        PredictResponse(record_id="test", risk_score=1.0, threshold=threshold,
+                        flag_for_review=False, model_version="test", warnings=[])
 
 
 @pytest.mark.parametrize("pipeline", [BrokenPipeline(), InvalidScorePipeline()])

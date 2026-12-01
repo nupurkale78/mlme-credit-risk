@@ -6,7 +6,9 @@ Run: python -m src.monitor --reference train_features.csv \
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+from numbers import Integral, Real
 from pathlib import Path
 
 import numpy as np
@@ -14,19 +16,50 @@ import pandas as pd
 from scipy.stats import ks_2samp
 
 
+def _sample_setting(value: int, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral) or value < 2:
+        raise ValueError(f"{name} must be an integer of at least 2")
+    return int(value)
+
+
+def _positive_setting(value: float, name: str) -> float:
+    if (isinstance(value, (bool, np.bool_)) or not isinstance(value, Real)
+            or not np.isfinite(value) or value <= 0):
+        raise ValueError(f"{name} must be a finite positive number")
+    return float(value)
+
+
+def _threshold_reached(value: float, threshold: float) -> bool:
+    # CDF/rate subtraction can round an exact threshold just below its boundary.
+    # Cap the tolerance relative to unusually small configured thresholds so
+    # an exactly zero statistic can never cross a positive threshold.
+    tolerance = min(1e-12, threshold * 1e-12)
+    return bool(value >= threshold or np.isclose(value, threshold, rtol=0, atol=tolerance))
+
+
 def reference_edges(values: np.ndarray, bins: int = 10) -> np.ndarray:
-    """Fit bins to reference values only, retaining open-ended tail bins."""
-    if bins < 2:
-        raise ValueError("bins must be at least 2")
+    """Fit reference-only quantiles, isolating tied boundary values and tails."""
+    bins = _sample_setting(bins, "bins")
     values = np.asarray(values, dtype=float)
     if len(values) == 0 or not np.isfinite(values).all():
         raise ValueError("bin fitting requires nonempty finite reference values")
     if np.min(values) == np.max(values):
         # A dedicated constant-value bin detects movement in either direction.
         value = values[0]
-        interior = [np.nextafter(value, -np.inf), np.nextafter(value, np.inf)]
+        with np.errstate(over="ignore"):
+            interior = [value, np.nextafter(value, np.inf)]
     else:
-        interior = np.quantile(values, np.arange(1, bins) / bins)
+        with np.errstate(over="ignore", invalid="ignore"):
+            interior = np.quantile(values, np.arange(1, bins) / bins)
+        if not np.isfinite(interior).all():
+            raise ValueError("reference quantiles overflowed; rescale the numeric feature before monitoring")
+        # A boundary at a common minimum (for example zero payments) otherwise
+        # puts both that point mass and every positive value in the same bin.
+        # Keep the boundary and add its immediate successor to isolate ties.
+        unique, counts = np.unique(values, return_counts=True)
+        tied_boundaries = np.intersect1d(interior, unique[counts > 1])
+        with np.errstate(over="ignore"):
+            interior = np.r_[interior, np.nextafter(tied_boundaries, np.inf)]
     return np.unique(np.r_[-np.inf, interior, np.inf])
 
 
@@ -35,8 +68,7 @@ def population_stability_index(
     pseudocount: float = 0.5,
 ) -> float:
     """PSI using normalized additive smoothing (natural logarithm)."""
-    if pseudocount <= 0:
-        raise ValueError("pseudocount must be positive")
+    pseudocount = _positive_setting(pseudocount, "pseudocount")
     counts_ref = np.histogram(reference, bins=edges)[0].astype(float)
     counts_cur = np.histogram(current, bins=edges)[0].astype(float)
     p = (counts_ref + pseudocount) / (counts_ref.sum() + pseudocount * len(counts_ref))
@@ -62,9 +94,12 @@ def compare_windows(
     null_rate_delta_threshold: float = 0.05,
 ) -> dict:
     """Generate an auditable, JSON-compatible report without changing a model."""
-    if min_window < 2 or bins < 2:
-        raise ValueError("min_window and bins must be at least 2")
-    if psi_threshold <= 0 or not 0 < ks_threshold <= 1 or not 0 < null_rate_delta_threshold <= 1:
+    min_window = _sample_setting(min_window, "min_window")
+    bins = _sample_setting(bins, "bins")
+    psi_threshold = _positive_setting(psi_threshold, "psi_threshold")
+    ks_threshold = _positive_setting(ks_threshold, "ks_threshold")
+    null_rate_delta_threshold = _positive_setting(null_rate_delta_threshold, "null_rate_delta_threshold")
+    if ks_threshold > 1 or null_rate_delta_threshold > 1:
         raise ValueError("invalid monitoring threshold")
     columns = list(reference.select_dtypes(include="number").columns) if columns is None else columns
     if not columns or len(columns) != len(set(columns)):
@@ -76,8 +111,10 @@ def compare_windows(
         if missing:
             raise ValueError(f"{frame_name} is missing columns: {sorted(missing)}")
         for name in columns:
-            if not pd.api.types.is_numeric_dtype(frame[name]):
-                raise ValueError(f"{frame_name}.{name} must be numeric")
+            if (not pd.api.types.is_numeric_dtype(frame[name])
+                    or pd.api.types.is_bool_dtype(frame[name])
+                    or pd.api.types.is_complex_dtype(frame[name])):
+                raise ValueError(f"{frame_name}.{name} must be real numeric data, excluding booleans")
             if np.isinf(frame[name].to_numpy(dtype=float, na_value=np.nan)).any():
                 raise ValueError(f"{frame_name}.{name} contains infinity")
     enough_rows = min(len(reference), len(current)) >= min_window
@@ -88,7 +125,7 @@ def compare_windows(
         "thresholds": {"min_window": min_window, "requested_quantile_bins": bins,
                        "psi": psi_threshold, "ks_statistic": ks_threshold,
                        "absolute_null_rate_change": null_rate_delta_threshold},
-        "method": "Reference-only quantile bins; +/-infinity tails; 0.5 count smoothing; natural-log PSI",
+        "method": "Reference-only quantile bins with tied boundary point masses isolated; +/-infinity tails; 0.5 count smoothing; natural-log PSI",
         "interpretation": "Screen for input-distribution changes; no inference about concept drift or deployment safety.",
         "features": {},
     }
@@ -104,7 +141,7 @@ def compare_windows(
                  "absolute_null_rate_change": null_delta, "psi": None,
                  "ks_statistic": None, "ks_pvalue": None, "ks_pvalue_holm": None,
                  "bin_edges": None, "alerts": [], "status": "ok"}
-        if enough_rows and null_delta >= null_rate_delta_threshold:
+        if enough_rows and _threshold_reached(null_delta, null_rate_delta_threshold):
             entry["alerts"].append("null_rate_change")
         if not enough_rows:
             entry["status"] = "insufficient_window"
@@ -117,9 +154,9 @@ def compare_windows(
             entry.update({"psi": psi, "ks_statistic": float(ks.statistic),
                           "ks_pvalue": float(ks.pvalue),
                           "bin_edges": ["-inf" if x == -np.inf else "+inf" if x == np.inf else float(x) for x in edges]})
-            if psi >= psi_threshold:
+            if _threshold_reached(psi, psi_threshold):
                 entry["alerts"].append("psi_change")
-            if ks.statistic >= ks_threshold:
+            if _threshold_reached(ks.statistic, ks_threshold):
                 entry["alerts"].append("ks_effect_size_change")
             ks_names.append(name)
             pvalues.append(float(ks.pvalue))
@@ -133,6 +170,18 @@ def compare_windows(
     return result
 
 
+def _read_feature_csv(path: Path) -> pd.DataFrame:
+    # pandas otherwise silently rewrites duplicate CSV names (x,x -> x,x.1),
+    # defeating the DataFrame schema check and hiding an ambiguous input field.
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        header = next(csv.reader(source), [])
+    if not header or any(not name.strip() for name in header):
+        raise ValueError(f"{path}: provide nonempty CSV column names")
+    if len(header) != len(set(header)):
+        raise ValueError(f"{path}: duplicate column names are not supported")
+    return pd.read_csv(path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", required=True, type=Path)
@@ -143,7 +192,9 @@ def main() -> None:
     parser.add_argument("--bins", type=int, default=10)
     args = parser.parse_args()
     try:
-        report = compare_windows(pd.read_csv(args.reference), pd.read_csv(args.current),
+        if args.output.resolve() in {args.reference.resolve(), args.current.resolve()}:
+            raise ValueError("output must not overwrite either input CSV")
+        report = compare_windows(_read_feature_csv(args.reference), _read_feature_csv(args.current),
                                  args.columns, bins=args.bins, min_window=args.min_window)
     except (ValueError, OSError, pd.errors.ParserError) as error:
         parser.error(str(error))

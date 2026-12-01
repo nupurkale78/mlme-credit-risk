@@ -8,6 +8,7 @@ import argparse
 import csv
 import json
 import math
+import sys
 from html import escape
 
 from reportlab.lib import colors
@@ -18,6 +19,8 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, Flowable
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.report_evidence import validate_report_evidence
 OUT = ROOT / 'docs' / 'MLME_Assignment_2025em1200261_Nupur_Sudhir_Kale.pdf'
 REPO = 'https://github.com/nupurkale78/mlme-credit-risk'
 W, H = A4
@@ -48,7 +51,7 @@ ST = {
 
 def p(text,style='body'): return Paragraph(text,ST[style])
 def esc(x): return escape(str(x))
-def fmt(x,d=3): return f'{x:.{d}f}'
+def fmt(x,d=3): return 'N/A' if x is None else f'{x:.{d}f}'
 def pct(x,d=1): return f'{100*x:.{d}f}%'
 def table(rows,widths=None,header=True):
     rendered=[[p(esc(v), 'headcell' if header and i==0 else 'cell') for v in row] for i,row in enumerate(rows)]
@@ -117,7 +120,7 @@ class LatencyPlot(Flowable):
     def draw(self):
         c=self.canv; groups={}
         for row in self.rows: groups.setdefault(int(row['concurrency']),[]).append(float(row['latency_ms']))
-        mx=max(max(v) for v in groups.values());x0,y0=38,26;ww=CW-60;hh=120
+        mx=max(1e-9,max(max(v) for v in groups.values()));x0,y0=38,26;ww=CW-60;hh=120
         c.setFont(FONT,8);c.setLineWidth(.4)
         for t in [0,.5,1]:
             c.setStrokeColor(colors.HexColor('#D0D0D0'));c.line(x0,y0+hh*t,x0+ww,y0+hh*t);c.setFillColor(colors.black);c.drawRightString(x0-6,y0+hh*t-2,f'{t:.2f}')
@@ -137,10 +140,13 @@ def footer(canvas,doc):
 
 
 def build(publication_complete=False):
+    validate_report_evidence(ROOT)
     metrics=json.loads((ROOT/'results/training_metrics.json').read_text())
     bench=json.loads((ROOT/'results/benchmark.json').read_text())
     curves=json.loads((ROOT/'results/training_pr_curves.json').read_text())
     robustness=json.loads((ROOT/'results/robustness.json').read_text())
+    drift_reference=json.loads((ROOT/'results/drift_reference.json').read_text())
+    drift_shifted=json.loads((ROOT/'results/drift_shifted.json').read_text())
     raw=list(csv.DictReader((ROOT/'results/benchmark.csv').open()))
     audit=metrics['audit'];sel=metrics['selection'];selected=sel['selected_model'];test=metrics['test'][selected]
     cm=test['confusion_matrix'];ci=metrics['selected_model_ap_ci'];parts=audit['splits']
@@ -163,7 +169,7 @@ def build(publication_complete=False):
     sub('Executive summary')
     add('This project implements an end-to-end review-prioritization prototype using historical credit-card records. A checksum-verified data pipeline separates customers and identical predictor profiles before preprocessing. Four predeclared models are compared, all serving transformations are serialized, and the selected model is exposed through a validated REST API.')
     add(f'<b>{label(selected)}</b> was selected using validation average precision (AP). On {test["n"]:,} held-out records, AP is <b>{fmt(test["average_precision"])}</b>, versus a prevalence baseline of {fmt(test["prevalence"])}. At the validation-selected threshold, recall is {pct(test["recall"])} and precision is {pct(test["precision"])}. Under the explicitly hypothetical FP + 5 FN cost, test loss is {fmt(test["cost_per_1000"],1)} units per 1,000 records.')
-    add(f'The in-process API experiment measures {sum(v["requests"] for v in bench["phases"]):,} requests across two concurrency settings. At concurrency 1, p95 latency is {fmt(bench["phases"][0]["success_latency"]["p95_ms"],2)} ms; observed throughput is {fmt(bench["phases"][0]["successful_requests_per_second"],1)} requests/s. A separate vectorized batch experiment measures file-to-file throughput. These local measurements exclude remote transport and are not production capacity guarantees.')
+    add(f'The in-process API experiment measures {sum(v["requests"] for v in bench["phases"]):,} requests across two concurrency settings. At concurrency 1, p95 latency is {fmt((bench["phases"][0]["success_latency"] or {}).get("p95_ms"),2)} ms; observed throughput is {fmt(bench["phases"][0]["successful_requests_per_second"],1)} requests/s. A separate vectorized batch experiment measures file-to-file throughput. These local measurements exclude remote transport and are not production capacity guarantees.')
     add('<b>Decision boundary.</b> The output is an uncalibrated review score, not a loan approval, a calibrated default probability, or evidence of present-day validity. Forward-time validation and outcome-linked monitoring remain prerequisites for deployment.','small')
     new()
     head('1. Problem and data contract')
@@ -216,17 +222,19 @@ def build(publication_complete=False):
     sub('5.1 Decoupled and explicit interfaces')
     story.append(table([['Interface','Contract'],['GET /health','200: process is alive. This does not assert that the model loaded.'],['GET /ready','200: artifact checks and a synthetic smoke prediction passed; returns model version. Otherwise 503.'],['POST /predict','record_id plus all 19 named features; response includes risk_score, flag_for_review, threshold, model_version and warnings.'],['Validation failure','422: malformed, absent or extra fields; invalid types; nonfinite values; invalid category or numeric bounds.'],['Scoring failure','500 SCORING_FAILED; explicit defer_for_manual_review action. No fabricated score.'],['Unavailable artifact','503 MODEL_UNAVAILABLE; readiness fails while liveness stays available.']],widths=[121,CW-121]))
     add('Predictor loads joblib once at startup, checks feature order, binary classes and threshold, then runs a schema-valid synthetic request through the fitted pipeline and output checks. The smoke score is discarded. The service accepts no uploaded model or user-specified artifact path. joblib is executable serialization: load only trusted local artifacts.')
-    add('A structured request log records a generated request ID, route, status, duration and model version. Feature values and full payloads are omitted. The scorer validates finite two-class outputs and their normalization before serializing a response. OpenAPI documentation is available at /docs.','small')
+    add('A structured request log records a generated request ID, route, status, duration and model version. Feature values and full payloads are omitted. The scorer checks finite normalized outputs. Scores stay in [0,1]; a no-review cutoff may be the next representable float above 1. OpenAPI documentation is available at /docs.','small')
     new()
     head('5.2 Measured runtime performance')
     add(f'The benchmark executes {bench["phases"][0]["requests"]:,} in-process API requests at each of concurrency 1 and 8, after {bench["warmup_per_phase"]} warm-up requests per phase. FastAPI TestClient exercises the ASGI stack with {bench["distinct_payloads"]} distinct held-out predictor records. Socket binding was unavailable in the execution environment; these are explicitly not network HTTP round trips.')
-    story.append(table([['Concurrency','p50 (ms)','p95 (ms)','p99 (ms)','Success/s','Errors']]+[[v['concurrency'],fmt(v['success_latency']['p50_ms'],2),fmt(v['success_latency']['p95_ms'],2),fmt(v['success_latency']['p99_ms'],2),fmt(v['successful_requests_per_second'],1),f'{v["errors"]}/{v["requests"]}'] for v in bench['phases']],widths=[83,82,82,82,94,CW-423]))
+    story.append(table([['Concurrency','p50 (ms)','p95 (ms)','p99 (ms)','Success/s','Errors']]+[[v['concurrency'],fmt((v['success_latency'] or {}).get('p50_ms'),2),fmt((v['success_latency'] or {}).get('p95_ms'),2),fmt((v['success_latency'] or {}).get('p99_ms'),2),fmt(v['successful_requests_per_second'],1),f'{v["errors"]}/{v["requests"]}'] for v in bench['phases']],widths=[83,82,82,82,94,CW-423]))
     story.append(LatencyPlot(raw))
     add('Figure 3. Empirical latency distributions retain individual measured requests. Percentiles use NumPy linear interpolation. The table reports successful-request latency; JSON also stores all-attempt percentiles and error rates.','caption')
     sub('Measurement boundary and environment')
     env=bench['environment']
-    add(f'Latency includes client serialization, routing, validation, thread dispatch, preprocessing, inference and response parsing; it excludes TCP, TLS and proxy/network latency. Platform: {esc(env["platform"])}; machine: {esc(env["machine"])}; logical CPUs: {env["logical_cpus"]}; Python: {esc(env["python"].split()[0])}; model: {bench["model_version"]}. Thread controls and package versions are recorded in the benchmark JSON.')
-    add('Concurrency 8 is slower despite more active callers. This is consistent with dispatch/serialization contention, but the experiment does not isolate its cause. This closed-loop, warm benchmark does not establish saturation capacity or an SLO; a 1,000-request p99 remains tail-sensitive. Network load testing, cold starts and replica scaling remain unmeasured.')
+    add(f'Latency includes client serialization, routing, validation, thread dispatch, preprocessing, inference and response parsing/contract checks; it excludes TCP, TLS and proxy/network latency. Platform: {esc(env["platform"])}; machine: {esc(env["machine"])}; logical CPUs: {env["logical_cpus"]}; Python: {esc(env["python"].split()[0])}; model: {bench["model_version"]}. Thread controls and package versions are recorded in the benchmark JSON.')
+    first, second = (phase['success_latency'] for phase in bench['phases'])
+    comparison = ('Concurrency 8 has higher p95 latency than concurrency 1; this is consistent with dispatch/serialization contention, but the experiment does not isolate its cause.' if first and second and second['p95_ms'] > first['p95_ms'] else 'Observed concurrency effects apply only to this measured workload; no causal bottleneck diagnosis is established.')
+    add(comparison + ' This closed-loop, warm benchmark does not establish saturation capacity or an SLO; a 1,000-request p99 remains tail-sensitive. Network load testing, cold starts and replica scaling remain unmeasured.')
     sub('Batch throughput: measured file-to-file path')
     story.append(table([['Records / run','Median records/s','Median elapsed (ms)']]+[[f'{v["records"]:,}',f'{v["median_records_per_second"]:,.0f}',fmt(v['elapsed_ms']['p50_ms'],2)] for v in bench['batch']['sizes']],widths=[142,183,CW-325]))
     add('Each size has one warm-up and five timed runs. Timing includes JSONL reading, schema checks, vectorized inference, serialization, fsync and atomic output replacement; process startup and artifact loading are excluded. Five runs support a median comparison, not a reliable tail estimate.','small')
@@ -236,8 +244,10 @@ def build(publication_complete=False):
     new()
     head('5.3 Monitoring and reliability')
     sub('Implemented monitoring primitive')
-    add('The drift CLI checks 13 numeric predictors using fixed training-reference quantile bins, smoothed PSI, KS effect/p-value and missingness rates. Bins include tails and are not refitted on current data. Windows and per-feature observed samples require at least 500 values; insufficient data is explicitly reported. Categorical frequency monitoring is proposed separately.')
-    add('PSI = sum over bins of (current share - reference share) x log(current share / reference share). The provisional PSI warning level is 0.20; KS effect size D of at least 0.10 is another trigger. Holm-adjusted p-values are diagnostic, not part of the alert rule. Training versus validation has maximum PSI 0.005825. A training-only synthetic intervention (LIMIT_BAL x3) gives PSI 1.773763; 9.99% imposed BILL_AMT1 nulls trigger missingness detection. This demonstrates detector behavior, not real temporal drift.')
+    add('The drift CLI checks 13 numeric predictors using training-reference quantile bins, smoothed PSI, KS effect/p-value and null rates. Tied values at bin boundaries have separate bins so zero-heavy payments do not hide shifts. Bins include tails and never fit current data. PSI/KS require 500 non-null values per feature in each window; null-rate checks require 500 total rows per window. Insufficient data is explicit. Categorical monitoring is proposed separately.')
+    max_reference_psi=max(entry['psi'] for entry in drift_reference['features'].values() if entry['psi'] is not None)
+    shifted_limit=drift_shifted['features']['LIMIT_BAL']; shifted_bill=drift_shifted['features']['BILL_AMT1']
+    add(f'PSI sums (current share - reference share) x log(current share / reference share) across bins. Provisional triggers are PSI >=0.20, KS D >=0.10 or null-rate change >=0.05. Floating-point boundary tolerance is explicit. Holm-adjusted p-values are diagnostic. Training versus validation has maximum PSI {fmt(max_reference_psi,6)}. The training-only LIMIT_BAL x3 intervention gives PSI {fmt(shifted_limit["psi"],6)}; {pct(shifted_bill["current_null_rate"],2)} imposed BILL_AMT1 nulls trigger an alert. This demonstrates detector behavior, not real temporal drift.')
     story.append(table([['Signal and window','Proposed trigger','Owner and response'],['Serving, 5-minute window','p95 > 100 ms or 5xx > 1%, with at least 100 requests, for 2 consecutive windows.','On-call engineer: inspect dependency load; shed excess traffic; route unavailable scoring to manual review.'],['Data, daily >=500 rows','PSI >=0.20 or sustained KS effect; missing-rate rise >=5 percentage points; any schema violation tracked.','Data owner: inspect source/schema change, segment and compare valid cohorts before changing a model.'],['Labels after next-month maturity','Monthly mature cohort plus 30-day reconciliation; >=1,000 labels and >=100 per class. AP falls >=0.05 or cost/1k rises >=20% for two cohorts.','Model owner: examine label delay, class mix and uncertainty; start a controlled retraining investigation.'],['Prediction distribution, daily','Review rate changes >10 percentage points against the expected cohort; investigate with input drift.','Operations owner: check reviewer capacity and prevalence; avoid silently raising thresholds.']],widths=[130,185,CW-315]))
     sub('Failure path, retraining and rollback')
     add('Malformed requests receive 422 and must be corrected by the caller; blindly retrying is inappropriate. An unavailable or failing model explicitly abstains and asks for manual review. A proposed gateway applies bounded retries only to transient failures, rate limits requests and caps request-body size. The local service is bound to loopback; authenticated TLS ingress is a deployment requirement, not implemented here.')
@@ -262,7 +272,7 @@ def build(publication_complete=False):
         add(esc(cmd).replace('\n','<br/>'),'code')
     sub('6.2 Evidence map')
     story.append(table([['Path','Purpose'],['src/data_pipeline.py; src/train.py','Checksum validation, explicit partitions, fitted preprocessing and model export.'],['src/evaluate.py; src/monitor.py','Metrics/threshold policies and a standalone drift-check CLI.'],['serving/; tests/','Decoupled scorer, strict HTTP contracts, benchmark and behavior tests.'],['data/split_manifest.csv','Record IDs, feature fingerprints and fixed fold assignments.'],['results/training_metrics.json','Audit, selection, validation/test metrics, uncertainty and cost sensitivity.'],['results/benchmark.json / .csv','Benchmark context, percentiles, throughput and per-request timings.'],['artifacts/metadata.json','Feature order, model/version metadata, parameters and checksum.']],widths=[190,CW-190]))
-    add('The exact source ZIP digest is:<br/><font name="Courier" size="8">'+audit['dataset_sha256']+'</font>. The downloader rejects changed source bytes. Missing local artifacts are rebuilt by training; independent scoring reloads the saved pipeline. Dependency and platform notes in README define the tested reproduction boundary.','small')
+    add('The exact source ZIP digest is:<br/><font name="Courier" size="8">'+audit['dataset_sha256']+'</font>. The downloader rejects changed source bytes. Missing local artifacts are rebuilt by training; independent scoring reloads the saved pipeline. The PDF builder checks artifact hashes, frozen choices and raw timing consistency; stale or mismatched evidence stops generation.','small')
     new()
     head('7. Interpretation and limitations')
     sub('Validation robustness: acceptance is not accuracy')
@@ -290,6 +300,8 @@ def build(publication_complete=False):
     OUT.parent.mkdir(parents=True,exist_ok=True)
     doc=SimpleDocTemplate(str(OUT),pagesize=A4,rightMargin=M,leftMargin=M,topMargin=47,bottomMargin=43,title='Mini Production Payment-Risk System',author='Nupur Sudhir Kale',subject='Machine Learning Model Engineering - Graded Assignment 1')
     doc.build(story,onFirstPage=footer,onLaterPages=footer)
+    if not 6 <= doc.page <= 10:
+        raise ValueError(f'Report has {doc.page} pages; expected the 6-10 page submission budget')
     print(OUT)
 
 

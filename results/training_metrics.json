@@ -567,10 +567,10 @@
     }
   },
   "fit_seconds": {
-    "dummy_prior": 0.03033079201122746,
-    "weighted_logistic": 0.10971862499718554,
-    "weighted_hgb_leaves_15": 1.5557733750029001,
-    "weighted_hgb_leaves_31": 1.3134330000029877
+    "dummy_prior": 0.023961584025528282,
+    "weighted_logistic": 0.08277895802166313,
+    "weighted_hgb_leaves_15": 1.0226143329637125,
+    "weighted_hgb_leaves_31": 1.189848207985051
   },
   "cost_sensitivity": {
     "1": {

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import CATEGORICAL, FEATURES
-from serving.schemas import PredictRequest, PredictResponse
+from serving.schemas import MAX_DECISION_THRESHOLD, PredictRequest, PredictResponse
 
 
 class Predictor:
@@ -20,8 +20,8 @@ class Predictor:
         if list(bundle["feature_names"]) != list(FEATURES):
             raise ValueError("Artifact feature schema does not match the API")
         threshold = float(bundle["threshold"])
-        if not np.isfinite(threshold) or not 0 <= threshold <= 1:
-            raise ValueError("Artifact threshold must be in [0, 1]")
+        if not np.isfinite(threshold) or not 0 <= threshold <= MAX_DECISION_THRESHOLD:
+            raise ValueError("Artifact threshold must be in [0, 1] or the next float above 1")
         if not isinstance(bundle["model_version"], str) or not bundle["model_version"]:
             raise ValueError("Artifact version must be a nonempty string")
         self.pipeline = bundle["pipeline"]

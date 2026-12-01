@@ -1,4 +1,4 @@
-"""Measure real HTTP round trips against a separately running local API.
+"""Measure HTTP round trips or in-process ASGI, optionally with batch scoring.
 
 python -m serving.benchmark --requests 1000 --concurrency 1 8
 Warm-up is excluded. A closed-loop workload measures observed throughput,
@@ -6,6 +6,7 @@ not saturation capacity or an offered-rate service-level guarantee.
 """
 import argparse
 import csv
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -20,6 +21,9 @@ from time import perf_counter
 import httpx
 import numpy as np
 
+from serving.schemas import PredictResponse
+from src.config import ROOT
+
 
 def percentiles(values):
     if not values:
@@ -27,7 +31,7 @@ def percentiles(values):
     return {f"p{p}_ms": float(np.percentile(values, p)) for p in (50, 95, 99)}
 
 
-def run_phase(client, url, payloads, count, concurrency):
+def run_phase(client, url, payloads, count, concurrency, model_version=None):
     def request_one(index):
         payload = dict(payloads[index % len(payloads)])
         payload["record_id"] = f"benchmark-{concurrency}-{index}"
@@ -36,8 +40,15 @@ def run_phase(client, url, payloads, count, concurrency):
             response = client.post(url + "/predict", json=payload)
             status = response.status_code
             error = "" if status == 200 else f"HTTP_{status}"
-            if status == 200 and "risk_score" not in response.json():
-                error = "INVALID_RESPONSE"
+            if status == 200:
+                try:
+                    prediction = PredictResponse.model_validate(response.json(), strict=True)
+                    if (prediction.record_id != payload["record_id"]
+                            or (model_version is not None and prediction.model_version != model_version)
+                            or prediction.flag_for_review != (prediction.risk_score >= prediction.threshold)):
+                        raise ValueError("Response does not match the request or decision contract")
+                except (ValueError, TypeError):
+                    error = "INVALID_RESPONSE"
         except Exception as exc:
             status, error = 0, type(exc).__name__
         return {"concurrency": concurrency, "request_index": index,
@@ -63,7 +74,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--transport", choices=["http", "asgi"], default="http")
-    parser.add_argument("--batch", action="store_true", help="Also measure validated JSONL read/score/atomic-write throughput")
+    parser.add_argument("--artifact", type=Path,
+                        default=Path(os.environ.get("MODEL_PATH", ROOT / "artifacts" / "model.joblib")),
+                        help="Trusted artifact for ASGI and batch; defaults to MODEL_PATH or artifacts/model.joblib")
+    parser.add_argument("--batch", action="store_true", help="With ASGI, also measure the same artifact through validated JSONL scoring")
     parser.add_argument("--requests", type=int, default=1000)
     parser.add_argument("--warmup", type=int, default=50)
     parser.add_argument("--concurrency", nargs="+", type=int, default=[1, 8])
@@ -73,9 +87,11 @@ def main():
     args = parser.parse_args()
     if args.requests < 100 or args.warmup < 0 or any(c < 1 for c in args.concurrency):
         parser.error("Use at least 100 requests, nonnegative warm-up, and positive concurrency")
+    if args.batch and args.transport != "asgi":
+        parser.error("--batch requires --transport asgi so API and batch use the same verified artifact; measure HTTP separately")
     if args.heldout:
         import pandas as pd
-        from src.config import FEATURES, ROOT
+        from src.config import FEATURES
         from src.data_pipeline import load_data
         frame = load_data()
         manifest = pd.read_csv(ROOT / "data" / "split_manifest.csv")
@@ -95,7 +111,7 @@ def main():
               "warmup_per_phase": args.warmup, "distinct_payloads": len(payloads),
               "payload_source": "1000 test rows sampled without replacement, seed42; targets and demographics excluded" if args.heldout else str(args.payloads),
               "payload_bytes_min_max": [min(len(json.dumps(p).encode()) for p in payloads), max(len(json.dumps(p).encode()) for p in payloads)],
-              "workload": ("closed-loop HTTP/1.1 keep-alive; latency includes client serialization, loopback transport, validation, inference, response parsing" if args.transport == "http" else "closed-loop in-process ASGI via TestClient; includes serialization, routing, validation, thread dispatch, inference, response parsing; excludes TCP, TLS, proxy and network"),
+              "workload": ("closed-loop HTTP/1.1 keep-alive; latency includes client serialization, loopback transport, validation, inference, response parsing and contract checks" if args.transport == "http" else "closed-loop in-process ASGI via TestClient; includes serialization, routing, validation, thread dispatch, inference, response parsing and contract checks; excludes TCP, TLS, proxy and network"),
               "percentile_method": "numpy.percentile linear interpolation; all attempts and successful attempts reported separately",
               "environment": {"platform": platform.platform(), "machine": platform.machine(),
                               "logical_cpus": os.cpu_count(), "python": sys.version,
@@ -108,7 +124,8 @@ def main():
     else:
         from fastapi.testclient import TestClient
         from serving.app import create_app
-        client_context = TestClient(create_app())
+        result["artifact_sha256"] = hashlib.sha256(args.artifact.read_bytes()).hexdigest()
+        client_context = TestClient(create_app(args.artifact))
         args.url = "http://testserver"
         result["url"] = args.url
     with client_context as client:
@@ -119,15 +136,19 @@ def main():
             for index in range(args.warmup):
                 response = client.post(args.url + "/predict", json=payloads[index % len(payloads)])
                 response.raise_for_status()
-            summary, rows = run_phase(client, args.url, payloads, args.requests, concurrency)
+            summary, rows = run_phase(client, args.url, payloads, args.requests, concurrency,
+                                      model_version=result["model_version"])
             result["phases"].append(summary)
             all_rows.extend(rows)
     if args.batch:
         from serving.predictor import Predictor
         from serving.predict_batch import score_file
-        from src.config import ROOT
-        predictor = Predictor(ROOT / "artifacts" / "model.joblib")
-        result["batch"] = {"method": "one warm-up then five runs per size; includes JSONL read, validation, vectorized inference, response serialization, fsync and atomic replace; excludes process start and artifact load", "sizes": []}
+        predictor = Predictor(args.artifact)
+        if predictor.model_version != result["model_version"]:
+            raise RuntimeError("Artifact changed between API and batch measurements")
+        result["batch"] = {"artifact_sha256": result["artifact_sha256"],
+                           "model_version": predictor.model_version,
+                           "method": "one warm-up then five runs per size; includes JSONL read, validation, vectorized inference, response serialization, fsync and atomic replace; excludes process start and artifact load", "sizes": []}
         with tempfile.TemporaryDirectory(prefix="mlme-benchmark-") as temporary:
             input_path, output_path = Path(temporary) / "input.jsonl", Path(temporary) / "output.jsonl"
             for size in sorted(set([min(1000, len(all_payloads)), len(all_payloads)])):
@@ -137,6 +158,8 @@ def main():
                 result["batch"]["sizes"].append({"records": size, "runs": runs,
                     "median_records_per_second": float(np.median([run["records_per_second"] for run in runs])),
                     "elapsed_ms": percentiles([run["elapsed_seconds"] * 1000 for run in runs])})
+    if args.transport == "asgi" and hashlib.sha256(args.artifact.read_bytes()).hexdigest() != result["artifact_sha256"]:
+        raise RuntimeError("Artifact changed during measurement; benchmark evidence was not published")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n")
     with args.output.with_suffix(".csv").open("w", newline="") as stream:

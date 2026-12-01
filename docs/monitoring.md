@@ -6,9 +6,14 @@
 report. It does not contact a production service, retrain a model, or change a
 deployment. Reference quantile boundaries come exclusively from the training
 window. Identical boundaries score the current window, with negative/positive
-infinity tails retaining observations outside the original range. Repeated
-quantiles are collapsed; constant reference features receive a separate bin to
-detect change in either direction.
+infinity tails retaining observations outside the original range. Duplicate
+quantile boundaries are collapsed. When a boundary equals a repeated reference
+value, its next representable larger value is added as a second boundary, isolating
+that point mass. This prevents a heavily zero-valued feature from placing both
+zeros and every positive value in one bin. Constant reference features likewise
+receive a separate bin that detects movement in either direction, including an
+adjacent representable value. The actual bin count can differ from the requested
+quantile count; fitted edges in the report record the exact partition.
 
 For each feature, let p and q denote normalized reference/current bin counts
 after adding 0.5 to each count. PSI = sum((q - p) * ln(q / p)). The script also
@@ -20,11 +25,24 @@ sizes, not p-values; p-values are diagnostic. KS p-values assume independent
 observations and continuous distributions, so they are especially approximate
 for discrete repayment-status codes or repeated customers.
 
+Threshold comparisons use a tolerance no larger than 1e-12, also capped at
+1e-12 times the threshold, to avoid dropping an exact 0.10 KS change or 0.05
+missingness change because of floating-point rounding. A zero statistic cannot
+cross a positive threshold, including an unusually small configured threshold.
+Count smoothing can yield nonzero PSI for identical proportions at unequal sample
+sizes, particularly with sparse bins. Validate bin counts and alert thresholds
+against representative window sizes; PSI is not a calibrated significance test.
+
 Both windows need at least 500 rows. PSI/KS additionally need at least 500 non-null
 observations per feature. Insufficient windows produce explicit incomplete status,
 not a green health verdict. Missingness alerts can still fire when total sample
-sizes are adequate but too few non-null values remain. Infinity and incompatible
-schemas are rejected. JSON retains fitted bin edges and sample counts for auditing.
+sizes are adequate but too few non-null values remain. Infinity, complex values,
+booleans, duplicate or unnamed CSV headers, and incompatible schemas are rejected.
+Window/bin settings must be integers of at least two, and thresholds must be
+finite positive numbers (KS and missingness thresholds cannot exceed one).
+Finite inputs whose quantile interpolation overflows are rejected with a request
+to rescale the feature. The output path must differ from both input CSV paths.
+JSON retains fitted bin edges and sample counts for auditing.
 
 ```bash
 python -m src.monitor --reference results/train_features.csv \
@@ -61,9 +79,9 @@ Measured demonstration (17,923 reference rows; 6,096 current rows):
 
 | Comparison | Measured result | Detector outcome |
 |---|---|---|
-| Training versus validation, 13 numeric features | Maximum PSI 0.005825; maximum KS D 0.026606 | No configured thresholds crossed. This does not establish production stability. |
-| Synthetic LIMIT_BAL x3 | PSI 1.773763; KS D 0.452935 | Both PSI and KS effect-size alerts. |
-| Synthetic BILL_AMT1 missingness | 609/6,096 missing (9.9902%); reference 0% | Null-rate-change alert. The remaining observed values have PSI 0.000455. |
+| Training versus validation, 13 numeric features | Maximum PSI 0.006908; maximum KS D 0.026606 | No configured thresholds crossed. This does not establish production stability. |
+| Synthetic LIMIT_BAL x3 | PSI 3.397541; KS D 0.452935 | Both PSI and KS effect-size alerts. |
+| Synthetic BILL_AMT1 missingness | 609/6,096 missing (9.9902%); reference 0% | Null-rate-change alert. The remaining observed values have PSI 0.000497. |
 
 The synthetic current sample overlaps the training reference by construction;
 its KS p-values are not used for inference. This is a controlled functional

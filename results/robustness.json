@@ -1,7 +1,7 @@
 {
   "experiment": "Post-selection validation-only missingness and permutation sensitivity",
   "dataset_sha256": "56c885f84457f6680f8438f02bfcdac9579323d8a94465ee5f26e32baa727602",
-  "artifact_sha256": "618853a4856c355636299db83a544d9cc040b09482eef1e1af6766269267bfa4",
+  "artifact_sha256": "93ddb859fd5c6e555f4b90da8be58b211731b76a15c01b383aa2b5aa538e3dae",
   "selection_sha256": "39c3807c940120d32b1d327d569574147fec89a36e016171c172abbba20af149",
   "model_version": "credit-risk-v1",
   "selected_model": "weighted_hgb_leaves_15",

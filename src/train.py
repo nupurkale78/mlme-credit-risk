@@ -20,6 +20,7 @@ from threadpoolctl import threadpool_limits
 from src.config import ROOT, FEATURES, NUMERIC, CATEGORICAL, TARGET, SEED, MODEL_VERSION
 from src.data_pipeline import load_data, split_data, data_audit, sha256
 from src.evaluate import choose_threshold, metrics, group_bootstrap_ap
+from src.monitor import reference_edges
 
 
 def preprocessing(scale=True):
@@ -79,8 +80,8 @@ def reference_statistics(frame):
             reference[col]={'kind':'categorical','categories':categories.tolist(),
                             'counts':counts.tolist(),'n':len(values),'missing_rate':0.0}
         else:
-            edges=np.unique(np.quantile(values,np.linspace(0,1,11)))
-            edges[0]=-np.inf; edges[-1]=np.inf
+            # Persist the same tie-aware bins used by the monitoring CLI.
+            edges=reference_edges(values)
             counts=np.histogram(values,bins=edges)[0]
             reference[col]={'kind':'numeric','bin_edges':[None if not np.isfinite(v) else float(v) for v in edges],
                             'counts':counts.tolist(),'n':len(values),'missing_rate':0.0}

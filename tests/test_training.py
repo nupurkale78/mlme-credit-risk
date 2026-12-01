@@ -84,3 +84,14 @@ def test_frozen_fit_configuration_is_self_consistent():
     bundle = joblib.load(ROOT/'artifacts'/'model.joblib')
     assert bundle['pipeline'].named_steps['model'].get_params() == config['model_parameters'][frozen['selected_model']]
     assert frozen['test_used_for_selection'] is False
+
+
+def test_artifact_reference_preserves_zero_payment_mass():
+    from src.train import reference_statistics
+
+    frame = pd.DataFrame({name: np.zeros(1000) for name in FEATURES})
+    frame.loc[999, 'PAY_AMT1'] = 10
+    reference = reference_statistics(frame)['PAY_AMT1']
+    assert reference['counts'] == [0, 999, 1]
+    assert sum(reference['counts']) == reference['n'] == len(frame)
+    assert reference['bin_edges'][0] is None and reference['bin_edges'][-1] is None

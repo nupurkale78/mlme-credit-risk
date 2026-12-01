@@ -1,36 +1,46 @@
 {
-  "summary": "60 behavior tests passed locally after the independent audit. Published commit 90cf686 previously passed fresh dependency installation, data download, training, 53 tests and monitoring on GitHub Actions (Ubuntu, Python 3.11). Independent local training replay reproduced selection, validation/test metrics and bootstrap intervals exactly. Two validation-only robustness runs were byte-identical. The linked CI run covers its stated earlier commit; current audit changes have separate local verification. API timing uses in-process ASGI; TCP/TLS serving remains unmeasured.",
-  "tests_passed": 60,
+  "summary": "167 tests passed after adversarial validation of monitoring boundaries, serving and benchmark contracts, and report evidence consistency. Fitted pipeline state, all 30000 scores, frozen selection and held-out predictions remain unchanged; the artifact now carries tie-aware monitoring reference bins. Both benchmark paths use the same hashed artifact and raw timings reconcile. Published revision f8c660f separately passed fresh online installation and 60 tests on Ubuntu; that CI result applies only to that revision. TCP/TLS serving remains unmeasured.",
+  "tests_passed": 167,
   "independent_training_replay_exact": true,
   "dependency_metadata_check": "No broken requirements found",
   "fresh_online_install_tested": true,
   "network_serving_tested": false,
   "ci": {
-    "url": "https://github.com/nupurkale78/mlme-credit-risk/actions/runs/46649505893",
-    "commit": "90cf686507aa050ebf9e9777c44e03d07c7f3aaf",
-    "tests_passed": 53,
+    "url": "https://github.com/nupurkale78/mlme-credit-risk/actions/runs/46653306460",
+    "commit": "f8c660f03884b3867bdd00b8f0fd947e085e12b1",
+    "tests_passed": 60,
     "os": "Ubuntu 26.04",
     "python": "3.11",
     "conclusion": "success",
     "passed_steps": [
       "fresh pinned pip installation",
+      "dependency consistency",
       "public UCI download",
       "training",
-      "53 tests",
-      "monitoring demo"
+      "60 tests",
+      "monitoring demo",
+      "validation robustness audit"
     ]
   },
   "local_audit": {
-    "tests_passed": 60,
+    "tests_passed": 167,
     "python": "3.11",
     "dependency_check": "No broken requirements found",
-    "robustness_replay_identical": true,
-    "model_and_threshold_unchanged": true,
+    "model_pipeline_state_hash": "9a5052d0632d4d65b286b2a0f96a684f",
+    "fitted_pipeline_state_unchanged": true,
+    "all_30000_scores_unchanged": true,
+    "threshold_and_selection_unchanged": true,
     "heldout_predictions_unchanged": true,
-    "new_serving_regressions": 7,
+    "monitoring_reference_bins_updated": true,
     "benchmark_raw_reconciled": true,
     "benchmark_requests": 2000,
     "benchmark_errors": 0,
-    "artifact_sha256": "618853a4856c355636299db83a544d9cc040b09482eef1e1af6766269267bfa4"
+    "artifact_sha256": "93ddb859fd5c6e555f4b90da8be58b211731b76a15c01b383aa2b5aa538e3dae"
+  },
+  "report_validation": {
+    "pages": 10,
+    "builtin_font_fallback_pages": 10,
+    "repository_links_on_title_and_section_6": true,
+    "all_pages_visually_inspected": true
   }
 }
