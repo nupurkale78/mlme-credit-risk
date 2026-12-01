@@ -1,0 +1,24 @@
+{
+  "record_id": "example-001",
+  "features": {
+    "LIMIT_BAL": 20000.0,
+    "PAY_0": -2,
+    "PAY_2": -2,
+    "PAY_3": -2,
+    "PAY_4": -2,
+    "PAY_5": -1,
+    "PAY_6": -1,
+    "BILL_AMT1": 0.0,
+    "BILL_AMT2": 0.0,
+    "BILL_AMT3": 0.0,
+    "BILL_AMT4": 0.0,
+    "BILL_AMT5": 13007.0,
+    "BILL_AMT6": 13912.0,
+    "PAY_AMT1": 0.0,
+    "PAY_AMT2": 0.0,
+    "PAY_AMT3": 0.0,
+    "PAY_AMT4": 13007.0,
+    "PAY_AMT5": 1122.0,
+    "PAY_AMT6": 0.0
+  }
+}

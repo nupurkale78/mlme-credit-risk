@@ -1,0 +1,215 @@
+"""Contract, failure-path and API/artifact parity tests."""
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from serving.app import create_app
+from serving.predictor import Predictor
+from serving.schemas import PredictRequest
+from src.config import CATEGORICAL, FEATURES
+
+
+class StubPipeline:
+    """Deliberately tiny test double; real artifact parity is tested separately."""
+    classes_ = np.array([0, 1])
+
+    def predict_proba(self, frame):
+        return np.tile([0.7, 0.3], (len(frame), 1))
+
+
+class BrokenPipeline(StubPipeline):
+    def predict_proba(self, frame):
+        raise RuntimeError("Simulated scoring failure")
+
+
+class InvalidScorePipeline(StubPipeline):
+    def predict_proba(self, frame):
+        return np.tile([float("nan"), 0.3], (len(frame), 1))
+
+
+@pytest.fixture
+def payload():
+    return {"record_id": "test-001", "features": {
+        name: (0 if name in CATEGORICAL else 10000 if name == "LIMIT_BAL" else 100)
+        for name in FEATURES}}
+
+
+@pytest.fixture
+def artifact(tmp_path):
+    path = tmp_path / "model.joblib"
+    joblib.dump({"pipeline": StubPipeline(), "feature_names": list(FEATURES), "threshold": 0.25,
+                 "model_version": "test-v1", "training_ranges": {"LIMIT_BAL": {"min": 1000, "max": 50000}}}, path)
+    return path
+
+
+def test_valid_response_and_health(artifact, payload):
+    with TestClient(create_app(artifact)) as client:
+        assert client.get("/health").json() == {"status": "alive"}
+        assert client.get("/ready").status_code == 200
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        result = response.json()
+        assert result["record_id"] == payload["record_id"]
+        assert result["risk_score"] == pytest.approx(0.3)
+        assert result["flag_for_review"] is True
+        assert result["model_version"] == "test-v1"
+        assert response.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("LIMIT_BAL", "10000"), ("LIMIT_BAL", True), ("LIMIT_BAL", 0),
+    ("LIMIT_BAL", 100_000_001), ("PAY_AMT1", -1),
+    ("PAY_0", 2.0), ("PAY_0", -3), ("PAY_0", 10), ("PAY_0", True),
+])
+def test_invalid_values_rejected(artifact, payload, field, value):
+    payload["features"][field] = value
+    with TestClient(create_app(artifact)) as client:
+        assert client.post("/predict", json=payload).status_code == 422
+
+
+def test_unknown_and_absent_fields_rejected(artifact, payload):
+    with TestClient(create_app(artifact)) as client:
+        payload["features"]["AGE"] = 35
+        assert client.post("/predict", json=payload).status_code == 422
+        del payload["features"]["AGE"]
+        del payload["features"]["LIMIT_BAL"]
+        assert client.post("/predict", json=payload).status_code == 422
+
+
+def test_malformed_json_rejected(artifact):
+    with TestClient(create_app(artifact)) as client:
+        assert client.post("/predict", content="{not-json", headers={"Content-Type": "application/json"}).status_code == 422
+
+
+def test_nonfinite_rejected_by_contract(payload):
+    # JSON disallows NaN and infinity; direct model validation also rejects them.
+    for value in [float("nan"), float("inf"), -float("inf")]:
+        payload["features"]["BILL_AMT1"] = value
+        with pytest.raises(ValueError):
+            PredictRequest.model_validate(payload)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_nonstandard_json_nonfinite_is_safe_422(artifact, payload, value):
+    import json
+    payload["features"]["BILL_AMT1"] = value
+    with TestClient(create_app(artifact)) as client:
+        response = client.post("/predict", content=json.dumps(payload), headers={"Content-Type": "application/json"})
+        assert response.status_code == 422
+        assert "input" not in response.json()["detail"][0]
+
+
+def test_null_policy(artifact, payload):
+    with TestClient(create_app(artifact)) as client:
+        for name in FEATURES[:3]:
+            payload["features"][name] = None
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        assert any("imputation" in item for item in response.json()["warnings"])
+        payload["features"][FEATURES[3]] = None
+        assert client.post("/predict", json=payload).status_code == 422
+
+
+def test_negative_bill_and_out_of_support_warning(artifact, payload):
+    payload["features"]["BILL_AMT1"] = -300
+    payload["features"]["LIMIT_BAL"] = 5_000_000
+    with TestClient(create_app(artifact)) as client:
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        assert any("Outside observed training range" in item for item in response.json()["warnings"])
+
+
+def test_unavailable_artifact_abstains(tmp_path, payload):
+    with TestClient(create_app(tmp_path / "absent.joblib")) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/ready").status_code == 503
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 503
+        assert response.json()["detail"]["action"] == "defer_for_manual_review"
+        assert "risk_score" not in response.json()
+
+
+def test_scoring_failure_abstains(artifact, payload):
+    with TestClient(create_app(artifact)) as client:
+        client.app.state.predictor.pipeline = BrokenPipeline()
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 500
+        assert response.json()["detail"]["code"] == "SCORING_FAILED"
+        assert "risk_score" not in response.json()
+
+
+def test_incompatible_feature_schema_is_not_ready(artifact):
+    bundle = joblib.load(artifact)
+    bundle["feature_names"] = ["wrong"]
+    joblib.dump(bundle, artifact)
+    with TestClient(create_app(artifact)) as client:
+        assert client.get("/ready").status_code == 503
+
+
+def test_real_artifact_api_parity_and_missing_category():
+    import json
+    root = Path(__file__).resolve().parents[1]
+    artifact = root / "artifacts" / "model.joblib"
+    example = root / "data" / "example_request.json"
+    if not artifact.exists() or not example.exists():
+        pytest.skip("Run python -m src.train to generate the real artifact first")
+    payload = json.loads(example.read_text())
+    direct = Predictor(artifact)
+    frame = pd.DataFrame([payload["features"]], columns=FEATURES)
+    expected = direct.pipeline.predict_proba(frame)[0, 1]
+    with TestClient(create_app(artifact)) as client:
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        assert response.json()["risk_score"] == pytest.approx(expected, abs=1e-12)
+        # A valid but potentially unseen category must not crash inference.
+        payload["features"][CATEGORICAL[0]] = 9
+        assert client.post("/predict", json=payload).status_code == 200
+        payload["features"][CATEGORICAL[0]] = None
+        assert client.post("/predict", json=payload).status_code == 200
+
+
+def test_batch_preserves_order_and_matches_scoring(artifact, payload, tmp_path):
+    import json
+    from serving.predict_batch import score_file
+    rows = [dict(payload, record_id=f"record-{index}") for index in [3, 1, 2]]
+    source, target = tmp_path / "input.jsonl", tmp_path / "output.jsonl"
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    metrics = score_file(source, target, Predictor(artifact))
+    results = [json.loads(line) for line in target.read_text().splitlines()]
+    assert [row["record_id"] for row in results] == [row["record_id"] for row in rows]
+    assert all(row["risk_score"] == pytest.approx(0.3) for row in results)
+    assert metrics["rows"] == 3 and metrics["records_per_second"] > 0
+
+
+@pytest.mark.parametrize("bad_second", ["{}", "{malformed", "duplicate"])
+def test_invalid_batch_never_publishes_partial_output(artifact, payload, tmp_path, bad_second):
+    import json
+    from serving.predict_batch import BatchInputError, score_file
+    source, target = tmp_path / "input.jsonl", tmp_path / "output.jsonl"
+    second = json.dumps(payload) if bad_second == "duplicate" else bad_second
+    source.write_text(json.dumps(payload) + "\n" + second + "\n")
+    target.write_text("previous valid output\n")
+    with pytest.raises(BatchInputError):
+        score_file(source, target, Predictor(artifact))
+    assert target.read_text() == "previous valid output\n"
+    assert not list(tmp_path.glob(".predictions-*"))
+
+
+def test_batch_invalid_model_score_preserves_output_and_exits_four(artifact, payload, tmp_path, monkeypatch):
+    import json
+    from serving import predict_batch
+    bundle = joblib.load(artifact)
+    bundle["pipeline"] = InvalidScorePipeline()
+    joblib.dump(bundle, artifact)
+    source, target = tmp_path / "input.jsonl", tmp_path / "output.jsonl"
+    source.write_text(json.dumps(payload) + "\n")
+    target.write_text("previous valid output\n")
+    monkeypatch.setattr("sys.argv", ["predict_batch", str(source), str(target), "--artifact", str(artifact)])
+    with pytest.raises(SystemExit) as error:
+        predict_batch.main()
+    assert error.value.code == 4
+    assert target.read_text() == "previous valid output\n"
