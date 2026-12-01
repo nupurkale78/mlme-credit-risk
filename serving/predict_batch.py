@@ -26,29 +26,32 @@ def score_file(input_path, output_path, predictor):
     if input_path.resolve() == output_path.resolve():
         raise BatchInputError("Input and output paths must differ")
     records, ids = [], set()
-    with input_path.open() as stream:
-        for line_number, line in enumerate(stream, 1):
-            if len(line) > 256_000:
-                raise BatchInputError(f"Line {line_number}: exceeds maximum record length")
-            if not line.strip():
-                raise BatchInputError(f"Line {line_number}: blank records are not allowed")
-            try:
-                record = PredictRequest.model_validate_json(line)
-            except Exception as exc:
-                raise BatchInputError(f"Line {line_number}: invalid record ({type(exc).__name__})") from exc
-            if record.record_id in ids:
-                raise BatchInputError(f"Line {line_number}: duplicate record ID")
-            ids.add(record.record_id)
-            records.append(record)
-            if len(records) > 100_000:
-                raise BatchInputError("Maximum 100000 records per file")
+    try:
+        with input_path.open(encoding="utf-8") as stream:
+            for line_number, line in enumerate(stream, 1):
+                if len(line) > 256_000:
+                    raise BatchInputError(f"Line {line_number}: exceeds maximum record length")
+                if not line.strip():
+                    raise BatchInputError(f"Line {line_number}: blank records are not allowed")
+                try:
+                    record = PredictRequest.model_validate_json(line)
+                except Exception as exc:
+                    raise BatchInputError(f"Line {line_number}: invalid record ({type(exc).__name__})") from exc
+                if record.record_id in ids:
+                    raise BatchInputError(f"Line {line_number}: duplicate record ID")
+                ids.add(record.record_id)
+                records.append(record)
+                if len(records) > 100_000:
+                    raise BatchInputError("Maximum 100000 records per file")
+    except UnicodeDecodeError as exc:
+        raise BatchInputError("Input must be UTF-8 encoded JSONL") from exc
     if not records:
         raise BatchInputError("Input file is empty")
     results = predictor.predict_many(records)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", dir=output_path.parent, prefix=".predictions-", suffix=".tmp", delete=False) as stream:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output_path.parent, prefix=".predictions-", suffix=".tmp", delete=False) as stream:
             temporary = Path(stream.name)
             for result in results:
                 stream.write(result.model_dump_json() + "\n")

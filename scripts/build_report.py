@@ -61,7 +61,7 @@ def label(name):
     return {'dummy_prior':'Prior baseline','weighted_logistic':'Weighted logistic','weighted_hgb_leaves_15':'HGB, 15 leaves','weighted_hgb_leaves_31':'HGB, 31 leaves'}[name]
 
 class Architecture(Flowable):
-    def __init__(self): Flowable.__init__(self); self.width=CW; self.height=230
+    def __init__(self): Flowable.__init__(self); self.width=CW; self.height=230; self.spaceAfter=6
     def draw(self):
         c=self.canv
         def box(x,y,w,h,lines,fill=False):
@@ -79,13 +79,15 @@ class Architecture(Flowable):
         box(180,169,147,50,['TRAIN / VALIDATE','Fit train only; freeze selection'])
         box(363,169,144,50,['TEST + ARTIFACT','One frozen evaluation','Pipeline, threshold, version'],True)
         arrow(144,194,180,194);arrow(327,194,363,194)
-        box(0,74,144,55,['ONLINE: request','Record ID + 19 features','Strict schema; null budget'])
-        box(180,74,147,55,['INFERENCE PROCESS','Trusted artifact loaded once','Same fitted transformations'],True)
-        box(363,74,144,55,['RESPONSE','Score, flag, version','Warnings or explicit error'])
-        arrow(144,101,180,101);arrow(327,101,363,101)
-        arrow(435,169,435,148);arrow(435,148,253,148);arrow(253,148,253,129)
-        box(180,0,147,44,['MONITORING','System logs + drift CLI'])
-        arrow(253,74,253,44)
+        box(0,85,144,50,['API: request','Record ID + 19 features','Strict schema; null budget'])
+        box(180,40,147,95,['SHARED PREDICTOR','Trusted artifact loaded once','Same fitted transformations','Single / vectorized scoring'],True)
+        box(363,85,144,50,['API: response','Score, flag, version','Warnings or explicit error'])
+        arrow(144,110,180,110);arrow(327,110,363,110)
+        arrow(435,169,435,148);arrow(435,148,253,148);arrow(253,148,253,135)
+        box(0,0,144,50,['BATCH: JSONL input','Validate every record','Unique IDs; preserve order'])
+        box(363,0,144,50,['BATCH: JSONL output','Atomic file replacement','No partial result on failure'])
+        c.line(144,25,160,25);c.line(160,25,160,65);arrow(160,65,180,65)
+        c.line(327,65,344,65);c.line(344,65,344,25);arrow(344,25,363,25)
 
 
 class PRPlot(Flowable):
@@ -138,6 +140,7 @@ def build(publication_complete=False):
     metrics=json.loads((ROOT/'results/training_metrics.json').read_text())
     bench=json.loads((ROOT/'results/benchmark.json').read_text())
     curves=json.loads((ROOT/'results/training_pr_curves.json').read_text())
+    robustness=json.loads((ROOT/'results/robustness.json').read_text())
     raw=list(csv.DictReader((ROOT/'results/benchmark.csv').open()))
     audit=metrics['audit'];sel=metrics['selection'];selected=sel['selected_model'];test=metrics['test'][selected]
     cm=test['confusion_matrix'];ci=metrics['selected_model_ap_ci'];parts=audit['splits']
@@ -170,7 +173,7 @@ def build(publication_complete=False):
     add('The factor 5 is an illustrative missed-case penalty, not a measured monetary loss. True outreach cost, recoverability, reviewer capacity and false-alert harm would need stakeholder estimates. Section 4 includes cost-ratio sensitivity rather than presenting this assumption as a business fact.')
     sub('1.2 Dataset and scope')
     add('The open UCI Default of Credit Card Clients dataset contains 30,000 Taiwanese client records and 23 original explanatory variables. It provides April-September 2005 financial histories and a next-month default target [1]. The source is licensed CC BY 4.0. The original ZIP is verified against a fixed SHA-256 digest before its XLS member is parsed.')
-    story.append(table([['Input group','Count','Reason for inclusion / treatment'],['Credit limit: LIMIT_BAL','1','Capacity context; positive amount in NT dollars.'],['Repayment states: PAY_0, PAY_2...PAY_6','6','Recent payment behavior; categorical, not a continuous distance.'],['Bill statements: BILL_AMT1...BILL_AMT6','6','Outstanding balances; negative credit balances are allowed.'],['Past payments: PAY_AMT1...PAY_AMT6','6','Actual payment behavior observed before the target month.']],widths=[175,38,CW-213]))
+    story.append(table([['Input group','Count','Reason for inclusion / treatment'],['Credit limit: LIMIT_BAL','1','Capacity context; positive amount in NT dollars.'],['Repayment states: PAY_0, PAY_2...PAY_6','6','Recent payment behavior; categorical, not a continuous distance.'],['Bill statements: BILL_AMT1...BILL_AMT6','6','Outstanding balances; negative credit balances are allowed.'],['Past payments: PAY_AMT1...PAY_AMT6','6','Actual payment behavior observed before the target month.']],widths=[175,48,CW-223]))
     sub('1.3 Deliberate exclusions and interpretation')
     add('ID is kept only for provenance and split membership. SEX, EDUCATION, MARRIAGE and AGE are excluded from prediction to reduce direct dependence on demographic attributes. This does not establish fairness: financial variables may still act as proxies. The target is never included in the feature matrix.')
     add('The observed repayment codes include -2 and 0, although the source description does not fully explain their semantics. They are retained as distinct tokens rather than relabeled or merged without evidence. No ordinal distance is imposed by one-hot encoding.','small')
@@ -193,7 +196,7 @@ def build(publication_complete=False):
     add('The candidate with highest validation AP wins. For each candidate, the threshold search evaluates distinct validation scores plus the no-review policy; the decision rule is score &gt;= threshold. It minimizes FP + 5 FN. Ties select the greatest threshold, giving fewer review flags. Ratios 1 and 10 are selected separately on validation for the sensitivity analysis.')
     add('The selected pipeline is not refitted on train+validation, avoiding an unexamined score-distribution shift after threshold tuning. The final artifact contains the fitted pipeline, feature order, threshold, version and training ranges; metadata records checksum, parameters, software versions and reference statistics. Serving never retrains the model.')
     sub('3.3 Metrics and uncertainty')
-    add('<b>AP</b> is the sum of precision weighted by recall increments, using scikit-learn average_precision_score; it is not trapezoidal PR-AUC [3]. The random-ranking baseline equals prevalence. ROC-AUC is secondary. Macro-F1 balances class-wise F1, while precision, recall, flag rate and FP + 5 FN expose operational consequences.')
+    add('<b>AP</b> is the sum of precision weighted by recall increments, using scikit-learn average_precision_score; it is not trapezoidal PR-AUC [3]. A constant prior has AP equal to outcome prevalence. ROC-AUC is secondary. Macro-F1 balances class-wise F1, while precision, recall, flag rate and FP + 5 FN expose operational consequences.')
     add(f'The {ci["repetitions"]}-replicate group bootstrap resamples held-out predictor-profile groups. Its 95% percentile interval describes conditional test-sample uncertainty for this fitted model; it excludes uncertainty from retraining, dataset shift and threshold selection. Weighted scores are uncalibrated, so Brier loss is reported diagnostically, not as proof of probability validity.','small')
     new()
     head('4. Held-out results and trade-offs')
@@ -204,13 +207,15 @@ def build(publication_complete=False):
     add(f'Validation AP {fmt(metrics["validation"][selected]["average_precision"])} falls to test AP {fmt(test["average_precision"])}; the decline warns against treating validation performance as guaranteed. The fixed selection was retained.<br/><b>Operating point:</b> threshold {fmt(test["threshold"],5)} gives TN={cm["tn"]:,}, FP={cm["fp"]:,}, FN={cm["fn"]:,}, TP={cm["tp"]:,}. Recall is {pct(test["recall"])}; precision is {pct(test["precision"])}; {pct(test["flag_rate"])} of records enter review. Thus {cm["fp"]:,} non-defaulting clients would be flagged and {cm["fn"]:,} defaults missed. Brier loss is {fmt(test["brier_uncalibrated"])} on uncalibrated weighted scores.')
     story.append(table([['FN:FP assumption','Val-chosen threshold','Test recall','Test review rate','Cost / 1k']]+[[f'{r}:1',fmt(v['threshold'],4),pct(v['recall']),pct(v['flag_rate']),fmt(v['cost_per_1000'],1)] for r,v in metrics['cost_sensitivity'].items()],widths=[103,126,82,97,CW-408]))
     add(f'At 5:1, total loss is {test["cost_fp_plus_fn_weight"]:,.0f}, versus {metrics["test_naive_policies"]["flag_all_cost_5"]:,} for reviewing everyone and {metrics["test_naive_policies"]["flag_none_cost_5"]:,} for reviewing nobody. Sensitivity-row losses have different weights and should not be compared as identical monetary quantities.','small')
+    baseline=metrics['test']['weighted_logistic']
+    add(f'Compared with weighted logistic regression, HGB gains {fmt(test["average_precision"]-baseline["average_precision"])} AP and reduces the stated cost by {pct(1-test["cost_per_1000"]/baseline["cost_per_1000"])}. The extra complexity yields a modest improvement; these point differences do not establish statistically significant superiority.','small')
     new()
     head('5. Production design and serving')
     story.append(Architecture())
-    add('Figure 2. Implemented offline and online paths share one fitted artifact. The monitoring CLI and request logs exist; outcome collection, alert routing, canary rollout and rollback orchestration are proposed deployment controls.','caption')
+    add('Figure 2. API and batch interfaces use the same fitted predictor. API middleware records system logs. A separate drift CLI compares reference/current datasets; it is not wired to live request data. Outcome collection, alert routing and rollout orchestration remain proposed.','caption')
     sub('5.1 Decoupled and explicit interfaces')
-    story.append(table([['Interface','Contract'],['GET /health','200: process is alive. This does not assert that the model loaded.'],['GET /ready','200: model ready and version returned; 503 if loading failed.'],['POST /predict','record_id plus all 19 named features; response includes risk_score, flag_for_review, threshold, model_version and warnings.'],['Validation failure','422: malformed, absent or extra fields; invalid types; nonfinite values; invalid category or numeric bounds.'],['Scoring failure','500 SCORING_FAILED; explicit defer_for_manual_review action. No fabricated score.'],['Unavailable artifact','503 MODEL_UNAVAILABLE; readiness fails while liveness stays available.']],widths=[121,CW-121]))
-    add('Predictor loads joblib once at application startup, checks the artifact feature order, binary classes and threshold, then uses the pipeline for each request. The service accepts no uploaded model or user-specified artifact path. joblib is executable serialization: only a trusted, locally produced artifact should be loaded.')
+    story.append(table([['Interface','Contract'],['GET /health','200: process is alive. This does not assert that the model loaded.'],['GET /ready','200: artifact checks and a synthetic smoke prediction passed; returns model version. Otherwise 503.'],['POST /predict','record_id plus all 19 named features; response includes risk_score, flag_for_review, threshold, model_version and warnings.'],['Validation failure','422: malformed, absent or extra fields; invalid types; nonfinite values; invalid category or numeric bounds.'],['Scoring failure','500 SCORING_FAILED; explicit defer_for_manual_review action. No fabricated score.'],['Unavailable artifact','503 MODEL_UNAVAILABLE; readiness fails while liveness stays available.']],widths=[121,CW-121]))
+    add('Predictor loads joblib once at startup, checks feature order, binary classes and threshold, then runs a schema-valid synthetic request through the fitted pipeline and output checks. The smoke score is discarded. The service accepts no uploaded model or user-specified artifact path. joblib is executable serialization: load only trusted local artifacts.')
     add('A structured request log records a generated request ID, route, status, duration and model version. Feature values and full payloads are omitted. The scorer validates finite two-class outputs and their normalization before serializing a response. OpenAPI documentation is available at /docs.','small')
     new()
     head('5.2 Measured runtime performance')
@@ -226,7 +231,7 @@ def build(publication_complete=False):
     story.append(table([['Records / run','Median records/s','Median elapsed (ms)']]+[[f'{v["records"]:,}',f'{v["median_records_per_second"]:,.0f}',fmt(v['elapsed_ms']['p50_ms'],2)] for v in bench['batch']['sizes']],widths=[142,183,CW-325]))
     add('Each size has one warm-up and five timed runs. Timing includes JSONL reading, schema checks, vectorized inference, serialization, fsync and atomic output replacement; process startup and artifact loading are excluded. Five runs support a median comparison, not a reliable tail estimate.','small')
     sub('Edge cases exercised')
-    add('All 19 keys are required. Up to three nulls use train-fitted imputation; excess nulls, strings, booleans and nonfinite values are rejected. Payment codes are integers in [-2,9]; unseen trained categories use the encoder fallback. Negative bills are allowed; negative payments are rejected. Batch output is all-or-nothing, rejects duplicate IDs and preserves input order.')
+    add('All 19 keys are required. Up to three nulls use train-fitted imputation; missing PAY_0 also prompts an advisory to obtain the value or review manually. Excess nulls, strings, booleans and nonfinite values are rejected. Valid payment codes absent from training produce all-zero indicators plus a warning. Negative bills are allowed; negative payments are rejected. Batch output is atomic, rejects duplicate IDs and preserves order.')
 
     new()
     head('5.3 Monitoring and reliability')
@@ -245,11 +250,14 @@ def build(publication_complete=False):
     else:
         add('<b>Publication status:</b> the public repository exists under nupurkale78, but code upload is pending. The prepared local project includes source, tests, pinned dependencies and experimental evidence. Publish that project before using the clone instructions or submitting this report; the repository link alone is not yet sufficient for evaluation.')
     if checks:
-        add(f'Verification: {checks["tests_passed"]} tests passed in an isolated Python 3.11 environment. An independent training replay exactly reproduced selection, validation/test metrics and bootstrap intervals.','small')
+        add(f'Verification: {checks["tests_passed"]} behavior tests passed. An independent training replay exactly reproduced selection, validation/test metrics and bootstrap intervals.','small')
+        ci=checks.get('ci')
+        if ci and ci.get('conclusion')=='success':
+            add(f'Fresh-install check: {esc(ci["os"])} / Python {esc(ci["python"])} passed package installation, dataset download, training, {ci["tests_passed"]} tests and monitoring at commit <font name="Courier">{esc(ci["commit"][:7])}</font>. <link href="{esc(ci["url"])}"><u>Successful public CI run</u></link>.','small')
     sub('6.1 Minimal reproduction' if publication_complete else '6.1 Reproduction after code publication')
     for cmd in ['git clone https://github.com/nupurkale78/mlme-credit-risk.git','cd mlme-credit-risk','python3.11 -m venv .venv','source .venv/bin/activate','python -m pip install -r requirements.txt','python scripts/download_data.py','export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1','python -m src.train','python -m pytest -q','OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m uvicorn \\\n  serving.app:app --host 127.0.0.1 --port 8000']:
         add(esc(cmd).replace('\n','<br/>'),'code')
-    add('The curl example needs the running server. The measured ASGI/batch experiment runs independently without a socket:','small')
+    add('Run the following in a second activated terminal. The curl example needs the server; the measured ASGI/batch experiment runs independently without a socket:','small')
     for cmd in ['curl -s http://127.0.0.1:8000/predict -H "Content-Type: application/json" \\\n  --data @data/example_request.json','python -m serving.benchmark --transport asgi --heldout --batch ' + chr(92) + chr(10) + '  --requests 1000 --concurrency 1 8']:
         add(esc(cmd).replace('\n','<br/>'),'code')
     sub('6.2 Evidence map')
@@ -257,13 +265,18 @@ def build(publication_complete=False):
     add('The exact source ZIP digest is:<br/><font name="Courier" size="8">'+audit['dataset_sha256']+'</font>. The downloader rejects changed source bytes. Missing local artifacts are rebuilt by training; independent scoring reloads the saved pipeline. Dependency and platform notes in README define the tested reproduction boundary.','small')
     new()
     head('7. Interpretation and limitations')
-    sub('What the experiment establishes')
-    add('The system demonstrates a complete trace from immutable public data to held-out predictions, a reusable artifact and operational API/batch inference. The learned ranking has utility beyond a constant prior under the stated sampling design. The threshold translates a ranking into a measurable workload and error trade-off, and the benchmark gives empirical evidence of local serving behavior.')
+    sub('Validation robustness: acceptance is not accuracy')
+    add(f'After selection, the same {robustness["n"]:,} validation records were scored with simulated null patterns (seed {robustness["seed"]}). Model and threshold were unchanged; no test rows were scored. These are descriptive diagnostics on selection-used data, not a new unbiased evaluation.','small')
+    scenarios=robustness['scenarios']
+    display_scenarios=[('Complete inputs','complete'),('Three random fields null','random_3_null_per_row'),('PAY_0 null','PAY_0_null'),('Latest-month triplet null','latest_month_triplet_null')]
+    story.append(table([['Validation scenario','AP','Recall','Flag flips']]+[[name,fmt(scenarios[key]['metrics']['average_precision']),pct(scenarios[key]['metrics']['recall']),pct(scenarios[key]['decision_flip_rate'])] for name,key in display_scenarios],widths=[218,78,101,CW-397]))
+    add('The triplet is PAY_0, BILL_AMT1 and PAY_AMT1. Losing these three fields changes one in five flags and sharply reduces recall, despite satisfying the null-count contract. A critical-feed outage should trigger a proposed data-quality/manual-review gate; automatic imputation alone is insufficient. These simulated patterns do not establish robustness to real deployment missingness.','small')
+    importance=robustness['permutation_importance']['features']
+    add(f'Validation permutation sensitivity is largest for {esc(importance[0]["feature"])}: mean AP decrease {fmt(importance[0]["mean_ap_decrease"])} over five shuffles, versus {fmt(importance[1]["mean_ap_decrease"])} for {esc(importance[1]["feature"])}. This supports monitoring recent payment-state availability. Correlated features make marginal importance non-causal; shuffle variation is not a confidence interval.','small')
     sub('What remains unproven')
-    add('The dataset is old and restricted to one population and one cutoff. The study does not validate modern repayment patterns, geographic transfer, future economic shocks or causal benefit from intervention. The group bootstrap is conditional on the chosen fit and split. A small predeclared search keeps experimentation auditable but does not establish a globally optimal model.')
-    add('Balanced loss alters score calibration. A future probability-consuming use case needs calibration on an independent calibration partition and evaluation with reliability curves and proper scoring rules. The current cost ratio is hypothetical and no reviewer-capacity constraint is optimized. Missingness robustness is behavior-tested, but predictive accuracy under new missingness patterns is not established.')
-    add('Removing demographics is not a fairness guarantee. An approved deployment would require representative data, documented subgroup error/cost evaluation, access controls, label-quality checks and accountable human review. The present artifact is a teaching prototype for prioritization, not an automated lending decision system.')
-    add('Verification boundary: pinned installed distributions were copied into the isolated environment; a fresh online package installation and TCP serving were not exercised because network access and listening sockets were restricted.','small')
+    add('One historical population and cutoff cannot validate present-day or future-cohort performance, geographic transfer or causal benefit from outreach. The bootstrap is conditional on one fit/split; the small candidate search does not establish an optimal model.','small')
+    add('Balanced scores require independent calibration and proper scoring rules before probability-consuming use. The cost ratio is hypothetical and reviewer capacity is not optimized. Demographic exclusion does not establish fairness: representative cohorts and subgroup error/cost evaluation are still needed. This is a human-review prototype, not an automated lending system.','small')
+    add('Verification boundary: the public CI run in Section 6 verifies a fresh online package installation and reproducibility on Ubuntu. Recorded serving timings remain in-process ASGI and file-to-file batch; network HTTP latency, cold starts and deployed monitoring were not measured.','small')
     sub('References')
     refs=[
     ('1','Yeh, I. (2009). Default of Credit Card Clients. UCI Machine Learning Repository. Dataset and CC BY 4.0 license.','https://doi.org/10.24432/C55S3H'),
@@ -273,7 +286,7 @@ def build(publication_complete=False):
     ('5','Project source and experiment outputs. Reproduction commands, metadata, tests and raw evidence; repository publication status is stated in Section 6.','https://github.com/nupurkale78/mlme-credit-risk')]
     for n,title,url in refs:add(f'[{n}] {esc(title)} <link href="{url}"><u>Open reference</u></link>.','small')
     sub('Development transparency')
-    add('AI assistance was used in implementation and technical writing. Dataset and library sources are attributed above. All quantitative results in this report are generated by executed project code; proposed deployment controls are explicitly distinguished from tested local behavior. The student should review the code, reproduce the commands and be able to explain the design before submission.','small')
+    add('AI assistance was used in implementation and technical writing. Dataset and library sources are attributed above. All quantitative results in this report are generated by executed project code; proposed deployment controls are explicitly distinguished from tested local behavior. This report does not claim unaided authorship.','small')
     OUT.parent.mkdir(parents=True,exist_ok=True)
     doc=SimpleDocTemplate(str(OUT),pagesize=A4,rightMargin=M,leftMargin=M,topMargin=47,bottomMargin=43,title='Mini Production Payment-Risk System',author='Nupur Sudhir Kale',subject='Machine Learning Model Engineering - Graded Assignment 1')
     doc.build(story,onFirstPage=footer,onLaterPages=footer)

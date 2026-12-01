@@ -1,8 +1,36 @@
 {
-  "summary": "53 tests passed in an isolated Python 3.11 environment. An independent training replay exactly reproduced validation/test metrics, selection and bootstrap intervals. All 2,000 ASGI request timings reconcile with raw CSV and returned 200. Dependency metadata check passed. The isolated environment used copied pinned installed distributions; a fresh package download/install and TCP serving were not exercised because network access/listening sockets were restricted.",
-  "tests_passed": 53,
+  "summary": "60 behavior tests passed locally after the independent audit. Published commit 90cf686 previously passed fresh dependency installation, data download, training, 53 tests and monitoring on GitHub Actions (Ubuntu, Python 3.11). Independent local training replay reproduced selection, validation/test metrics and bootstrap intervals exactly. Two validation-only robustness runs were byte-identical. The linked CI run covers its stated earlier commit; current audit changes have separate local verification. API timing uses in-process ASGI; TCP/TLS serving remains unmeasured.",
+  "tests_passed": 60,
   "independent_training_replay_exact": true,
   "dependency_metadata_check": "No broken requirements found",
-  "fresh_online_install_tested": false,
-  "network_serving_tested": false
+  "fresh_online_install_tested": true,
+  "network_serving_tested": false,
+  "ci": {
+    "url": "https://github.com/nupurkale78/mlme-credit-risk/actions/runs/46649505893",
+    "commit": "90cf686507aa050ebf9e9777c44e03d07c7f3aaf",
+    "tests_passed": 53,
+    "os": "Ubuntu 26.04",
+    "python": "3.11",
+    "conclusion": "success",
+    "passed_steps": [
+      "fresh pinned pip installation",
+      "public UCI download",
+      "training",
+      "53 tests",
+      "monitoring demo"
+    ]
+  },
+  "local_audit": {
+    "tests_passed": 60,
+    "python": "3.11",
+    "dependency_check": "No broken requirements found",
+    "robustness_replay_identical": true,
+    "model_and_threshold_unchanged": true,
+    "heldout_predictions_unchanged": true,
+    "new_serving_regressions": 7,
+    "benchmark_raw_reconciled": true,
+    "benchmark_requests": 2000,
+    "benchmark_errors": 0,
+    "artifact_sha256": "618853a4856c355636299db83a544d9cc040b09482eef1e1af6766269267bfa4"
+  }
 }

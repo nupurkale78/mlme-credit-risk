@@ -140,7 +140,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n")
     with args.output.with_suffix(".csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(all_rows[0]))
+        writer = csv.DictWriter(stream, fieldnames=list(all_rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(all_rows)
     print(json.dumps(result, indent=2))

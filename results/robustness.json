@@ -1,0 +1,535 @@
+{
+  "experiment": "Post-selection validation-only missingness and permutation sensitivity",
+  "dataset_sha256": "56c885f84457f6680f8438f02bfcdac9579323d8a94465ee5f26e32baa727602",
+  "artifact_sha256": "618853a4856c355636299db83a544d9cc040b09482eef1e1af6766269267bfa4",
+  "selection_sha256": "39c3807c940120d32b1d327d569574147fec89a36e016171c172abbba20af149",
+  "model_version": "credit-risk-v1",
+  "selected_model": "weighted_hgb_leaves_15",
+  "threshold": 0.38680031809564225,
+  "partition": "validation",
+  "n": 6096,
+  "validation_record_ids_sha256": "9d57e748392453772c76235785fdb88a2c28c719bc3b707db91fe565dc53c3da",
+  "seed": 42,
+  "model_or_threshold_updated": false,
+  "test_rows_scored": 0,
+  "mask_design": {
+    "random": "Uniform feature ordering per row using NumPy default_rng(42); first 1 or 3 features set to null.",
+    "targeted": "PAY_0 alone; or PAY_0, BILL_AMT1 and PAY_AMT1 together, for every validation record.",
+    "contract": "At most three null features per row, matching the current serving acceptance budget."
+  },
+  "scenarios": {
+    "complete": {
+      "metrics": {
+        "n": 6096,
+        "positives": 1369,
+        "prevalence": 0.2245734908136483,
+        "average_precision": 0.5580011568521427,
+        "roc_auc": 0.7868551316798591,
+        "f1_macro": 0.6222600832679717,
+        "precision": 0.37460978147762747,
+        "recall": 0.7888970051132214,
+        "brier_uncalibrated": 0.18026149116343324,
+        "threshold": 0.38680031809564225,
+        "flag_rate": 0.4729330708661417,
+        "confusion_matrix": {
+          "tn": 2924,
+          "fp": 1803,
+          "fn": 289,
+          "tp": 1080
+        },
+        "cost_fp_plus_fn_weight": 3248.0,
+        "cost_per_1000": 532.8083989501313,
+        "fn_cost": 5.0
+      },
+      "missing_cells": 0,
+      "nulls_per_row": 0,
+      "missing_count_by_feature": {
+        "LIMIT_BAL": 0,
+        "PAY_0": 0,
+        "PAY_2": 0,
+        "PAY_3": 0,
+        "PAY_4": 0,
+        "PAY_5": 0,
+        "PAY_6": 0,
+        "BILL_AMT1": 0,
+        "BILL_AMT2": 0,
+        "BILL_AMT3": 0,
+        "BILL_AMT4": 0,
+        "BILL_AMT5": 0,
+        "BILL_AMT6": 0,
+        "PAY_AMT1": 0,
+        "PAY_AMT2": 0,
+        "PAY_AMT3": 0,
+        "PAY_AMT4": 0,
+        "PAY_AMT5": 0,
+        "PAY_AMT6": 0
+      },
+      "mask_sha256": "26a605d52b8580b796c8213ad4e24f65a55dfe5579e116643f8bd196a2b3c3a1",
+      "mean_absolute_score_change": 0.0,
+      "p95_absolute_score_change": 0.0,
+      "decision_flips": 0,
+      "decision_flip_rate": 0.0,
+      "new_review_flags": 0,
+      "removed_review_flags": 0
+    },
+    "random_1_null_per_row": {
+      "metrics": {
+        "n": 6096,
+        "positives": 1369,
+        "prevalence": 0.2245734908136483,
+        "average_precision": 0.5500791417424893,
+        "roc_auc": 0.7790790607644906,
+        "f1_macro": 0.6247891646228587,
+        "precision": 0.37680115273775217,
+        "recall": 0.7640613586559533,
+        "brier_uncalibrated": 0.17760650789732446,
+        "threshold": 0.38680031809564225,
+        "flag_rate": 0.4553805774278215,
+        "confusion_matrix": {
+          "tn": 2997,
+          "fp": 1730,
+          "fn": 323,
+          "tp": 1046
+        },
+        "cost_fp_plus_fn_weight": 3345.0,
+        "cost_per_1000": 548.7204724409448,
+        "fn_cost": 5.0
+      },
+      "missing_cells": 6096,
+      "nulls_per_row": 1,
+      "missing_count_by_feature": {
+        "LIMIT_BAL": 343,
+        "PAY_0": 325,
+        "PAY_2": 307,
+        "PAY_3": 328,
+        "PAY_4": 313,
+        "PAY_5": 349,
+        "PAY_6": 303,
+        "BILL_AMT1": 347,
+        "BILL_AMT2": 295,
+        "BILL_AMT3": 305,
+        "BILL_AMT4": 334,
+        "BILL_AMT5": 316,
+        "BILL_AMT6": 303,
+        "PAY_AMT1": 327,
+        "PAY_AMT2": 318,
+        "PAY_AMT3": 328,
+        "PAY_AMT4": 306,
+        "PAY_AMT5": 306,
+        "PAY_AMT6": 343
+      },
+      "mask_sha256": "d9c2966df83bf31c3f5c363c5dadfaef38645921c26e26201ef1f1c613503a10",
+      "mean_absolute_score_change": 0.021661360221678548,
+      "p95_absolute_score_change": 0.10072858028386833,
+      "decision_flips": 261,
+      "decision_flip_rate": 0.04281496062992126,
+      "new_review_flags": 77,
+      "removed_review_flags": 184
+    },
+    "random_3_null_per_row": {
+      "metrics": {
+        "n": 6096,
+        "positives": 1369,
+        "prevalence": 0.2245734908136483,
+        "average_precision": 0.5302169933943044,
+        "roc_auc": 0.7696942621556255,
+        "f1_macro": 0.6343149964159893,
+        "precision": 0.38702111024237684,
+        "recall": 0.7231555880204529,
+        "brier_uncalibrated": 0.17312606183683293,
+        "threshold": 0.38680031809564225,
+        "flag_rate": 0.4196194225721785,
+        "confusion_matrix": {
+          "tn": 3159,
+          "fp": 1568,
+          "fn": 379,
+          "tp": 990
+        },
+        "cost_fp_plus_fn_weight": 3463.0,
+        "cost_per_1000": 568.0774278215223,
+        "fn_cost": 5.0
+      },
+      "missing_cells": 18288,
+      "nulls_per_row": 3,
+      "missing_count_by_feature": {
+        "LIMIT_BAL": 1004,
+        "PAY_0": 972,
+        "PAY_2": 963,
+        "PAY_3": 970,
+        "PAY_4": 963,
+        "PAY_5": 1014,
+        "PAY_6": 962,
+        "BILL_AMT1": 1001,
+        "BILL_AMT2": 953,
+        "BILL_AMT3": 956,
+        "BILL_AMT4": 1001,
+        "BILL_AMT5": 951,
+        "BILL_AMT6": 922,
+        "PAY_AMT1": 932,
+        "PAY_AMT2": 945,
+        "PAY_AMT3": 916,
+        "PAY_AMT4": 917,
+        "PAY_AMT5": 977,
+        "PAY_AMT6": 969
+      },
+      "mask_sha256": "a220e7098ad9cf3573a431a682636ed901cafc47f7b5eb1df6f93ee65d685c3e",
+      "mean_absolute_score_change": 0.050700540429186015,
+      "p95_absolute_score_change": 0.17435752309514435,
+      "decision_flips": 631,
+      "decision_flip_rate": 0.10351049868766404,
+      "new_review_flags": 153,
+      "removed_review_flags": 478
+    },
+    "PAY_0_null": {
+      "metrics": {
+        "n": 6096,
+        "positives": 1369,
+        "prevalence": 0.2245734908136483,
+        "average_precision": 0.47175952940229254,
+        "roc_auc": 0.7463442607725879,
+        "f1_macro": 0.6031869452093437,
+        "precision": 0.3557999290528556,
+        "recall": 0.7326515704894083,
+        "brier_uncalibrated": 0.17818001501610145,
+        "threshold": 0.38680031809564225,
+        "flag_rate": 0.46243438320209973,
+        "confusion_matrix": {
+          "tn": 2911,
+          "fp": 1816,
+          "fn": 366,
+          "tp": 1003
+        },
+        "cost_fp_plus_fn_weight": 3646.0,
+        "cost_per_1000": 598.0971128608924,
+        "fn_cost": 5.0
+      },
+      "missing_cells": 6096,
+      "nulls_per_row": 1,
+      "missing_count_by_feature": {
+        "LIMIT_BAL": 0,
+        "PAY_0": 6096,
+        "PAY_2": 0,
+        "PAY_3": 0,
+        "PAY_4": 0,
+        "PAY_5": 0,
+        "PAY_6": 0,
+        "BILL_AMT1": 0,
+        "BILL_AMT2": 0,
+        "BILL_AMT3": 0,
+        "BILL_AMT4": 0,
+        "BILL_AMT5": 0,
+        "BILL_AMT6": 0,
+        "PAY_AMT1": 0,
+        "PAY_AMT2": 0,
+        "PAY_AMT3": 0,
+        "PAY_AMT4": 0,
+        "PAY_AMT5": 0,
+        "PAY_AMT6": 0
+      },
+      "mask_sha256": "82cc4169210706dad0925fd5c624039842daefd126d719aac2391d1cd3f7a06b",
+      "mean_absolute_score_change": 0.05130651290205872,
+      "p95_absolute_score_change": 0.21462177717428496,
+      "decision_flips": 416,
+      "decision_flip_rate": 0.06824146981627296,
+      "new_review_flags": 176,
+      "removed_review_flags": 240
+    },
+    "latest_month_triplet_null": {
+      "metrics": {
+        "n": 6096,
+        "positives": 1369,
+        "prevalence": 0.2245734908136483,
+        "average_precision": 0.45014757286295765,
+        "roc_auc": 0.7246059231405059,
+        "f1_macro": 0.6470051366568889,
+        "precision": 0.42105263157894735,
+        "recall": 0.5493060628195763,
+        "brier_uncalibrated": 0.16240387476511528,
+        "threshold": 0.38680031809564225,
+        "flag_rate": 0.2929790026246719,
+        "confusion_matrix": {
+          "tn": 3693,
+          "fp": 1034,
+          "fn": 617,
+          "tp": 752
+        },
+        "cost_fp_plus_fn_weight": 4119.0,
+        "cost_per_1000": 675.6889763779527,
+        "fn_cost": 5.0
+      },
+      "missing_cells": 18288,
+      "nulls_per_row": 3,
+      "missing_count_by_feature": {
+        "LIMIT_BAL": 0,
+        "PAY_0": 6096,
+        "PAY_2": 0,
+        "PAY_3": 0,
+        "PAY_4": 0,
+        "PAY_5": 0,
+        "PAY_6": 0,
+        "BILL_AMT1": 6096,
+        "BILL_AMT2": 0,
+        "BILL_AMT3": 0,
+        "BILL_AMT4": 0,
+        "BILL_AMT5": 0,
+        "BILL_AMT6": 0,
+        "PAY_AMT1": 6096,
+        "PAY_AMT2": 0,
+        "PAY_AMT3": 0,
+        "PAY_AMT4": 0,
+        "PAY_AMT5": 0,
+        "PAY_AMT6": 0
+      },
+      "mask_sha256": "bcdb026a904030804bc82f3274eac255a541f142399aa50d38db5fb54e76e841",
+      "mean_absolute_score_change": 0.10861736375416663,
+      "p95_absolute_score_change": 0.38107428334370863,
+      "decision_flips": 1229,
+      "decision_flip_rate": 0.20160761154855644,
+      "new_review_flags": 66,
+      "removed_review_flags": 1163
+    }
+  },
+  "permutation_importance": {
+    "metric": "Decrease in validation average precision after permuting one original feature",
+    "repetitions": 5,
+    "seed": 42,
+    "features": [
+      {
+        "feature": "PAY_0",
+        "mean_ap_decrease": 0.1830756967811389,
+        "sd_ap_decrease": 0.003843204575525576,
+        "ap_decreases": [
+          0.18302291177445829,
+          0.18061500376392753,
+          0.1904037391162307,
+          0.1795496895818881,
+          0.1817871396691899
+        ]
+      },
+      {
+        "feature": "BILL_AMT1",
+        "mean_ap_decrease": 0.02328232024017356,
+        "sd_ap_decrease": 0.004024943060957077,
+        "ap_decreases": [
+          0.023832387934314747,
+          0.021309468752581107,
+          0.01709915961082642,
+          0.024888767342469587,
+          0.029281817560675938
+        ]
+      },
+      {
+        "feature": "LIMIT_BAL",
+        "mean_ap_decrease": 0.015876647311637758,
+        "sd_ap_decrease": 0.002497649515277072,
+        "ap_decreases": [
+          0.01389127939755741,
+          0.014479277175595495,
+          0.019999237583689378,
+          0.013503287242678241,
+          0.017510155158668272
+        ]
+      },
+      {
+        "feature": "PAY_2",
+        "mean_ap_decrease": 0.015209872860907869,
+        "sd_ap_decrease": 0.0018512435295236346,
+        "ap_decreases": [
+          0.013456054306869691,
+          0.01863294503151003,
+          0.013980463180885638,
+          0.014384132884986411,
+          0.015595768900287577
+        ]
+      },
+      {
+        "feature": "PAY_AMT3",
+        "mean_ap_decrease": 0.01171445395450348,
+        "sd_ap_decrease": 0.002086265681461422,
+        "ap_decreases": [
+          0.00879293260441305,
+          0.009783967980940389,
+          0.01276654336876415,
+          0.012848293081627604,
+          0.0143805327367722
+        ]
+      },
+      {
+        "feature": "PAY_AMT2",
+        "mean_ap_decrease": 0.010233475590753294,
+        "sd_ap_decrease": 0.0031435906061741694,
+        "ap_decreases": [
+          0.007975501776372185,
+          0.007605182365046814,
+          0.012062448794660452,
+          0.015595252606324106,
+          0.007928992411362912
+        ]
+      },
+      {
+        "feature": "PAY_3",
+        "mean_ap_decrease": 0.009359218563771244,
+        "sd_ap_decrease": 0.0008481751807390295,
+        "ap_decreases": [
+          0.0090166488990443,
+          0.008213381804383246,
+          0.009118472572618996,
+          0.010777765511554738,
+          0.009669824031254937
+        ]
+      },
+      {
+        "feature": "PAY_AMT4",
+        "mean_ap_decrease": 0.007778336763138105,
+        "sd_ap_decrease": 0.0030370494734023637,
+        "ap_decreases": [
+          0.004036955804867848,
+          0.009785619463354767,
+          0.01154542943134429,
+          0.009194298386003497,
+          0.004329380730120125
+        ]
+      },
+      {
+        "feature": "PAY_AMT1",
+        "mean_ap_decrease": 0.006880586840017244,
+        "sd_ap_decrease": 0.002407731868441853,
+        "ap_decreases": [
+          0.002414919257427872,
+          0.007007324001969684,
+          0.007319155177701542,
+          0.00804691199255203,
+          0.009614623770435093
+        ]
+      },
+      {
+        "feature": "BILL_AMT3",
+        "mean_ap_decrease": 0.004241552820610894,
+        "sd_ap_decrease": 0.0018598893219162343,
+        "ap_decreases": [
+          0.0035388451024116474,
+          0.005336521992378329,
+          0.0013094889526074072,
+          0.004136519639154845,
+          0.006886388416502243
+        ]
+      },
+      {
+        "feature": "PAY_AMT6",
+        "mean_ap_decrease": 0.003876580729378798,
+        "sd_ap_decrease": 0.0013964722839599022,
+        "ap_decreases": [
+          0.0048973640864077295,
+          0.004289029091780194,
+          0.002506370111771683,
+          0.005669775486108031,
+          0.002020364870826352
+        ]
+      },
+      {
+        "feature": "PAY_6",
+        "mean_ap_decrease": 0.003837663761289378,
+        "sd_ap_decrease": 0.0022601715251065126,
+        "ap_decreases": [
+          0.003821865601937091,
+          0.006312928704270804,
+          0.0009836291185125745,
+          0.0016694313777918524,
+          0.0064004640039345695
+        ]
+      },
+      {
+        "feature": "BILL_AMT5",
+        "mean_ap_decrease": 0.003675769021632003,
+        "sd_ap_decrease": 0.0021782466171169695,
+        "ap_decreases": [
+          0.00331152566219306,
+          0.003634736534446459,
+          0.0011818205213871558,
+          0.007691205108198096,
+          0.002559557281935243
+        ]
+      },
+      {
+        "feature": "PAY_AMT5",
+        "mean_ap_decrease": 0.0031332944673071903,
+        "sd_ap_decrease": 0.000746034998130844,
+        "ap_decreases": [
+          0.0025665164726037526,
+          0.004368424587654962,
+          0.002907554615659169,
+          0.003539342333062634,
+          0.002284634327555435
+        ]
+      },
+      {
+        "feature": "PAY_5",
+        "mean_ap_decrease": 0.0028056523806944565,
+        "sd_ap_decrease": 0.0005984058082510973,
+        "ap_decreases": [
+          0.0035710859085564817,
+          0.0029128143088018588,
+          0.0017431184843362812,
+          0.0030523760173871706,
+          0.002748867184390491
+        ]
+      },
+      {
+        "feature": "BILL_AMT2",
+        "mean_ap_decrease": 0.00183435985482725,
+        "sd_ap_decrease": 0.0017382123788824999,
+        "ap_decreases": [
+          0.0021412125436530705,
+          0.003554773695806923,
+          0.0016111586295636249,
+          -0.0013453672913500414,
+          0.0032100216964626727
+        ]
+      },
+      {
+        "feature": "BILL_AMT4",
+        "mean_ap_decrease": 0.001740093493332462,
+        "sd_ap_decrease": 0.0013057821776390009,
+        "ap_decreases": [
+          0.002479182842547112,
+          0.001826044936176885,
+          0.0016154275269596452,
+          -0.0005736227210755285,
+          0.003353434882054196
+        ]
+      },
+      {
+        "feature": "BILL_AMT6",
+        "mean_ap_decrease": -4.6190838115900415e-05,
+        "sd_ap_decrease": 0.00287574579922707,
+        "ap_decreases": [
+          7.345754693299789e-05,
+          -3.8855184103847584e-05,
+          -0.0023551897384731513,
+          -0.003055374233007835,
+          0.005145007418072334
+        ]
+      },
+      {
+        "feature": "PAY_4",
+        "mean_ap_decrease": -0.0013411284157498927,
+        "sd_ap_decrease": 0.0010310863345649266,
+        "ap_decreases": [
+          0.0005475068260513138,
+          -0.0011442263109096018,
+          -0.0018611031091142483,
+          -0.0017967135178066362,
+          -0.0024511059669702906
+        ]
+      }
+    ]
+  },
+  "limitations": [
+    "Validation was already used for selection; these are descriptive diagnostics, not a new unbiased performance estimate.",
+    "Simulated random and targeted null patterns do not establish robustness to real deployment missingness.",
+    "A count-based null budget does not guarantee predictive quality: the identity of missing fields matters.",
+    "Marginal permutation may create unrealistic combinations of correlated monthly features; importance is not causal.",
+    "Permutation SD describes variation across five shuffles, not statistical confidence or retraining uncertainty.",
+    "No retraining, feature selection, threshold tuning or test scoring occurs in this script."
+  ]
+}

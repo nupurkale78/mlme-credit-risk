@@ -5,7 +5,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.config import FEATURES
+from src.config import CATEGORICAL, FEATURES
 from serving.schemas import PredictRequest, PredictResponse
 
 
@@ -30,6 +30,21 @@ class Predictor:
         self.threshold = threshold
         self.model_version = bundle["model_version"]
         self.training_ranges = bundle.get("training_ranges", {})
+        # Exact support matters: e.g. PAY_5=1 lies inside the min/max range
+        # but is absent from training and receives an all-zero one-hot block.
+        self.training_categories = {
+            name: set(reference["categories"])
+            for name, reference in bundle.get("reference", {}).items()
+            if name in CATEGORICAL and reference.get("kind") == "categorical"
+        }
+        # Readiness requires the entire inference contract to work, not just
+        # successful deserialization. This synthetic canary needs no data file
+        # and its score is discarded; it is not a real customer decision.
+        canary = PredictRequest.model_validate({
+            "record_id": "startup-canary",
+            "features": {name: 100000 if name == "LIMIT_BAL" else 0 for name in FEATURES},
+        })
+        self.predict(canary)
 
     def predict(self, request: PredictRequest) -> PredictResponse:
         return self.predict_many([request])[0]
@@ -52,6 +67,8 @@ class Predictor:
         nulls = [name for name, value in values.items() if value is None]
         if nulls:
             warnings.append("Training-fitted imputation applied: " + ", ".join(nulls))
+        if values["PAY_0"] is None:
+            warnings.append("Latest repayment status (PAY_0) is missing; prediction quality may be reduced. Obtain the missing value or arrange manual review.")
         outside = []
         for name, limits in self.training_ranges.items():
             value = values.get(name)
@@ -59,6 +76,10 @@ class Predictor:
                 outside.append(name)
         if outside:
             warnings.append("Outside observed training range; review before acting: " + ", ".join(outside))
+        unseen = [name for name, categories in self.training_categories.items()
+                  if values[name] is not None and values[name] not in categories]
+        if unseen:
+            warnings.append("Categorical values absent from training support; encoded as all-zero indicators, review before acting: " + ", ".join(unseen))
         return PredictResponse(record_id=request.record_id, risk_score=score,
                                flag_for_review=score >= self.threshold,
                                threshold=self.threshold, model_version=self.model_version,

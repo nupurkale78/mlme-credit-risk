@@ -1,5 +1,5 @@
 {
-  "measured_at_utc": "2026-12-01T12:09:41.200543+00:00",
+  "measured_at_utc": "2026-12-01T13:03:19.579734+00:00",
   "url": "http://testserver",
   "transport": "asgi",
   "warmup_per_phase": 50,
@@ -28,41 +28,41 @@
     {
       "requests": 1000,
       "concurrency": 1,
-      "elapsed_seconds": 2.130680290982127,
+      "elapsed_seconds": 2.2258024999755435,
       "successful_requests": 1000,
       "errors": 0,
       "error_rate": 0.0,
-      "requests_per_second": 469.3336697356198,
-      "successful_requests_per_second": 469.3336697356198,
+      "requests_per_second": 449.2761599517422,
+      "successful_requests_per_second": 449.2761599517422,
       "all_requests": {
-        "p50_ms": 2.0885624981019646,
-        "p95_ms": 2.214897912926972,
-        "p99_ms": 2.2953617689199746
+        "p50_ms": 2.1296660124789923,
+        "p95_ms": 2.504833656712435,
+        "p99_ms": 3.6066676094196737
       },
       "success_latency": {
-        "p50_ms": 2.0885624981019646,
-        "p95_ms": 2.214897912926972,
-        "p99_ms": 2.2953617689199746
+        "p50_ms": 2.1296660124789923,
+        "p95_ms": 2.504833656712435,
+        "p99_ms": 3.6066676094196737
       }
     },
     {
       "requests": 1000,
       "concurrency": 8,
-      "elapsed_seconds": 2.3336320829985198,
+      "elapsed_seconds": 2.7234723329893313,
       "successful_requests": 1000,
       "errors": 0,
       "error_rate": 0.0,
-      "requests_per_second": 428.5165632086634,
-      "successful_requests_per_second": 428.5165632086634,
+      "requests_per_second": 367.1783215445344,
+      "successful_requests_per_second": 367.1783215445344,
       "all_requests": {
-        "p50_ms": 18.317166992346756,
-        "p95_ms": 24.117714546446223,
-        "p99_ms": 28.08798542653676
+        "p50_ms": 19.530978985130787,
+        "p95_ms": 35.32733328756874,
+        "p99_ms": 67.52021265798247
       },
       "success_latency": {
-        "p50_ms": 18.317166992346756,
-        "p95_ms": 24.117714546446223,
-        "p99_ms": 28.08798542653676
+        "p50_ms": 19.530978985130787,
+        "p95_ms": 35.32733328756874,
+        "p99_ms": 67.52021265798247
       }
     }
   ],
@@ -76,44 +76,44 @@
           {
             "event": "batch_completed",
             "rows": 1000,
-            "elapsed_seconds": 0.01912941600312479,
-            "records_per_second": 52275.51117277444,
+            "elapsed_seconds": 0.021656042023096234,
+            "records_per_second": 46176.48963432455,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 1000,
-            "elapsed_seconds": 0.019061792001593858,
-            "records_per_second": 52460.964840891385,
+            "elapsed_seconds": 0.02203062502667308,
+            "records_per_second": 45391.35856514614,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 1000,
-            "elapsed_seconds": 0.039849583990871906,
-            "records_per_second": 25094.36485532857,
+            "elapsed_seconds": 0.021308915980625898,
+            "records_per_second": 46928.7128875632,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 1000,
-            "elapsed_seconds": 0.019486458011670038,
-            "records_per_second": 51317.68941287948,
+            "elapsed_seconds": 0.022638624999672174,
+            "records_per_second": 44172.29403351488,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 1000,
-            "elapsed_seconds": 0.01899237500037998,
-            "records_per_second": 52652.709309920065,
+            "elapsed_seconds": 0.020976625033654273,
+            "records_per_second": 47672.11114255176,
             "model_version": "credit-risk-v1"
           }
         ],
-        "median_records_per_second": 52275.51117277444,
+        "median_records_per_second": 46176.48963432455,
         "elapsed_ms": {
-          "p50_ms": 19.12941600312479,
-          "p95_ms": 35.77695879503153,
-          "p99_ms": 39.03505895170383
+          "p50_ms": 21.656042023096234,
+          "p95_ms": 22.517025005072355,
+          "p99_ms": 22.61430500075221
         }
       },
       {
@@ -122,44 +122,44 @@
           {
             "event": "batch_completed",
             "rows": 5981,
-            "elapsed_seconds": 0.10916987500968389,
-            "records_per_second": 54786.176126605045,
+            "elapsed_seconds": 0.15205887501360849,
+            "records_per_second": 39333.4489648482,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 5981,
-            "elapsed_seconds": 0.12689241699990816,
-            "records_per_second": 47134.41623548182,
+            "elapsed_seconds": 0.14036020898493007,
+            "records_per_second": 42611.79178382498,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 5981,
-            "elapsed_seconds": 0.1298321660142392,
-            "records_per_second": 46067.16643196141,
+            "elapsed_seconds": 0.11410137504572049,
+            "records_per_second": 52418.29905733748,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 5981,
-            "elapsed_seconds": 0.13196175001212396,
-            "records_per_second": 45323.73964008887,
+            "elapsed_seconds": 0.1342498330050148,
+            "records_per_second": 44551.26584609296,
             "model_version": "credit-risk-v1"
           },
           {
             "event": "batch_completed",
             "rows": 5981,
-            "elapsed_seconds": 0.10777225001947954,
-            "records_per_second": 55496.66077231338,
+            "elapsed_seconds": 0.1372911250218749,
+            "records_per_second": 43564.36003453999,
             "model_version": "credit-risk-v1"
           }
         ],
-        "median_records_per_second": 47134.41623548182,
+        "median_records_per_second": 43564.36003453999,
         "elapsed_ms": {
-          "p50_ms": 126.89241699990816,
-          "p95_ms": 131.535833212547,
-          "p99_ms": 131.87656665220857
+          "p50_ms": 137.2911250218749,
+          "p95_ms": 149.7191418078728,
+          "p99_ms": 151.59092837246135
         }
       }
     ]

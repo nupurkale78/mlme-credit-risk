@@ -114,6 +114,25 @@ def test_null_policy(artifact, payload):
         assert client.post("/predict", json=payload).status_code == 422
 
 
+def test_missing_latest_repayment_warns_without_overriding_threshold(artifact, payload):
+    bundle = joblib.load(artifact)
+    bundle["threshold"] = 0.5
+    joblib.dump(bundle, artifact)
+    with TestClient(create_app(artifact)) as client:
+        complete = client.post("/predict", json=payload).json()
+        assert not any("Latest repayment status" in warning for warning in complete["warnings"])
+        payload["features"]["PAY_0"] = None
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        result = response.json()
+        assert any("Latest repayment status (PAY_0) is missing" in warning
+                   and "manual review" in warning for warning in result["warnings"])
+        assert result["flag_for_review"] == (result["risk_score"] >= result["threshold"])
+        assert result["flag_for_review"] is False
+        assert result["risk_score"] == complete["risk_score"]
+        assert result["threshold"] == complete["threshold"]
+
+
 def test_negative_bill_and_out_of_support_warning(artifact, payload):
     payload["features"]["BILL_AMT1"] = -300
     payload["features"]["LIMIT_BAL"] = 5_000_000
@@ -150,6 +169,20 @@ def test_incompatible_feature_schema_is_not_ready(artifact):
         assert client.get("/ready").status_code == 503
 
 
+@pytest.mark.parametrize("pipeline", [BrokenPipeline(), InvalidScorePipeline()])
+def test_startup_canary_rejects_unusable_pipeline(artifact, payload, pipeline):
+    bundle = joblib.load(artifact)
+    bundle["pipeline"] = pipeline
+    joblib.dump(bundle, artifact)
+    with TestClient(create_app(artifact)) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/ready").status_code == 503
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "MODEL_UNAVAILABLE"
+        assert "risk_score" not in response.json()
+
+
 def test_real_artifact_api_parity_and_missing_category():
     import json
     root = Path(__file__).resolve().parents[1]
@@ -170,6 +203,31 @@ def test_real_artifact_api_parity_and_missing_category():
         assert client.post("/predict", json=payload).status_code == 200
         payload["features"][CATEGORICAL[0]] = None
         assert client.post("/predict", json=payload).status_code == 200
+
+
+@pytest.mark.parametrize("field", ["PAY_5", "PAY_6"])
+def test_in_range_unseen_category_warns_with_real_artifact(field):
+    import json
+    root = Path(__file__).resolve().parents[1]
+    artifact = root / "artifacts" / "model.joblib"
+    example = root / "data" / "example_request.json"
+    if not artifact.exists() or not example.exists():
+        pytest.skip("Run python -m src.train to generate the real artifact first")
+    payload = json.loads(example.read_text())
+    predictor = Predictor(artifact)
+    assert predictor.training_ranges[field]["min"] < 1 < predictor.training_ranges[field]["max"]
+    assert 1 not in predictor.training_categories[field]
+    with TestClient(create_app(artifact)) as client:
+        payload["features"][field] = 1
+        response = client.post("/predict", json=payload)
+        assert response.status_code == 200
+        warnings = response.json()["warnings"]
+        assert any("absent from training support" in warning and field in warning for warning in warnings)
+        assert not any("Outside observed training range" in warning and field in warning for warning in warnings)
+        payload["features"][field] = 0
+        known = client.post("/predict", json=payload)
+        assert known.status_code == 200
+        assert not any("absent from training support" in warning and field in warning for warning in known.json()["warnings"])
 
 
 def test_batch_preserves_order_and_matches_scoring(artifact, payload, tmp_path):
@@ -202,6 +260,24 @@ def test_invalid_batch_never_publishes_partial_output(artifact, payload, tmp_pat
 def test_batch_invalid_model_score_preserves_output_and_exits_four(artifact, payload, tmp_path, monkeypatch):
     import json
     from serving import predict_batch
+    # Startup now detects broken artifacts. Simulate a subsequent runtime
+    # scoring failure to exercise the separate exit-4/output-preservation path.
+    predictor = Predictor(artifact)
+    predictor.pipeline = InvalidScorePipeline()
+    monkeypatch.setattr(predict_batch, "Predictor", lambda path: predictor)
+    source, target = tmp_path / "input.jsonl", tmp_path / "output.jsonl"
+    source.write_text(json.dumps(payload) + "\n")
+    target.write_text("previous valid output\n")
+    monkeypatch.setattr("sys.argv", ["predict_batch", str(source), str(target), "--artifact", str(artifact)])
+    with pytest.raises(SystemExit) as error:
+        predict_batch.main()
+    assert error.value.code == 4
+    assert target.read_text() == "previous valid output\n"
+
+
+def test_batch_startup_canary_failure_exits_three(artifact, payload, tmp_path, monkeypatch):
+    import json
+    from serving import predict_batch
     bundle = joblib.load(artifact)
     bundle["pipeline"] = InvalidScorePipeline()
     joblib.dump(bundle, artifact)
@@ -211,5 +287,22 @@ def test_batch_invalid_model_score_preserves_output_and_exits_four(artifact, pay
     monkeypatch.setattr("sys.argv", ["predict_batch", str(source), str(target), "--artifact", str(artifact)])
     with pytest.raises(SystemExit) as error:
         predict_batch.main()
-    assert error.value.code == 4
+    assert error.value.code == 3
     assert target.read_text() == "previous valid output\n"
+
+
+def test_batch_invalid_utf8_is_input_error_and_preserves_output(artifact, tmp_path, monkeypatch, capsys):
+    import json
+    from serving import predict_batch
+    source, target = tmp_path / "input.jsonl", tmp_path / "output.jsonl"
+    source.write_bytes(b"\xff\n")
+    target.write_text("previous valid output\n")
+    monkeypatch.setattr("sys.argv", ["predict_batch", str(source), str(target), "--artifact", str(artifact)])
+    with pytest.raises(SystemExit) as error:
+        predict_batch.main()
+    assert error.value.code == 2
+    failure = json.loads(capsys.readouterr().err)
+    assert failure["event"] == "batch_rejected"
+    assert failure["message"] == "Input must be UTF-8 encoded JSONL"
+    assert target.read_text() == "previous valid output\n"
+    assert not list(tmp_path.glob(".predictions-*"))
