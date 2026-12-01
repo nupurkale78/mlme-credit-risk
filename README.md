@@ -4,8 +4,6 @@ A mini production ML system for the Machine Learning Model Engineering assignmen
 
 **Repository:** https://github.com/nupurkale78/mlme-credit-risk
 
-**Publication status:** the repository is created, but source upload is pending. This local project is complete; the PDF must not be submitted until the public repository contains the code.
-
 ## Problem and result
 
 Prioritize accounts for payment-support review using the public UCI Default of Credit Card Clients dataset. This prototype does not approve or reject credit. Customers share one historical cutoff: the evaluation estimates cross-sectional performance, not future-month performance.
